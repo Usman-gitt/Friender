@@ -1,0 +1,299 @@
+import type {
+  CreatePlanInput,
+  Plan,
+  PlanDetail,
+  RegisterInput,
+  UpdateProfileInput,
+  User,
+} from './types'
+
+/**
+ * Browser client for the Django REST API. The Vite dev server proxies `/api`
+ * to the backend, so everything is same-origin and no CORS setup is needed.
+ */
+
+const API_BASE = '/api'
+const ACCESS_KEY = 'friender.access'
+const REFRESH_KEY = 'friender.refresh'
+
+export const SESSION_EXPIRED_EVENT = 'friender:session-expired'
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(message: string, status: number, code = 'request_failed') {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+interface AuthResponse {
+  user: User
+  access: string
+  refresh: string
+}
+
+function storage(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+export function getAccessToken(): string | null {
+  return storage()?.getItem(ACCESS_KEY) ?? null
+}
+
+export function getRefreshToken(): string | null {
+  return storage()?.getItem(REFRESH_KEY) ?? null
+}
+
+export function hasSession(): boolean {
+  return Boolean(getRefreshToken())
+}
+
+function saveTokens(access: string, refresh?: string): void {
+  const store = storage()
+  if (!store) return
+  store.setItem(ACCESS_KEY, access)
+  if (refresh) store.setItem(REFRESH_KEY, refresh)
+}
+
+export function clearTokens(): void {
+  const store = storage()
+  if (!store) return
+  store.removeItem(ACCESS_KEY)
+  store.removeItem(REFRESH_KEY)
+}
+
+function expireSession(): void {
+  clearTokens()
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+  }
+}
+
+async function parseError(response: Response): Promise<ApiError> {
+  let message = response.statusText || 'Request failed'
+  let code = 'request_failed'
+
+  try {
+    const body = await response.json()
+    if (body?.error?.message) message = body.error.message
+    if (body?.error?.code) code = body.error.code
+    else if (typeof body?.detail === 'string') message = body.detail
+  } catch {
+    // The body was empty or not JSON — keep the status text.
+  }
+
+  return new ApiError(message, response.status, code)
+}
+
+/** One in-flight refresh shared by every caller waiting on an expired token. */
+let refreshPromise: Promise<string | null> | null = null
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise
+
+  const refresh = getRefreshToken()
+  if (!refresh) return null
+
+  const promise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/auth/refresh/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh }),
+      })
+
+      if (!response.ok) {
+        expireSession()
+        return null
+      }
+
+      const data = (await response.json()) as { access: string; refresh?: string }
+      saveTokens(data.access, data.refresh)
+      return data.access
+    } catch {
+      expireSession()
+      return null
+    }
+  })()
+
+  refreshPromise = promise
+  void promise.finally(() => {
+    if (refreshPromise === promise) refreshPromise = null
+  })
+
+  return promise
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  body?: unknown
+  /** Skip the Authorization header (login, register, refresh). */
+  anonymous?: boolean
+  /** Internal: prevents an endless refresh → 401 → refresh loop. */
+  retried?: boolean
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body, anonymous = false, retried = false } = options
+
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+
+  if (!anonymous) {
+    const access = getAccessToken()
+    if (access) headers.Authorization = `Bearer ${access}`
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(
+      'Cannot reach the Friender API. Is the backend running?',
+      0,
+      'network_error',
+    )
+  }
+
+  if (response.status === 401 && !anonymous && !retried) {
+    const access = await refreshAccessToken()
+    if (!access) {
+      throw new ApiError('Your session has expired. Please sign in again.', 401, 'session_expired')
+    }
+    return request<T>(path, { ...options, retried: true })
+  }
+
+  if (!response.ok) throw await parseError(response)
+  if (response.status === 204) return undefined as T
+
+  return (await response.json()) as T
+}
+
+export const api = {
+  // ------------------------------------------------------------- auth ---
+
+  async register(input: RegisterInput): Promise<User> {
+    const data = await request<AuthResponse>('/auth/register/', {
+      method: 'POST',
+      body: input,
+      anonymous: true,
+    })
+    saveTokens(data.access, data.refresh)
+    return data.user
+  },
+
+  async login(identifier: string, password: string): Promise<User> {
+    const data = await request<AuthResponse>('/auth/login/', {
+      method: 'POST',
+      body: { identifier, password },
+      anonymous: true,
+    })
+    saveTokens(data.access, data.refresh)
+    return data.user
+  },
+
+  async logout(): Promise<void> {
+    const refresh = getRefreshToken()
+    try {
+      if (refresh) {
+        await request<void>('/auth/logout/', {
+          method: 'POST',
+          body: { refresh },
+        })
+      }
+    } catch {
+      // If the access token had expired, the request wrapper refreshed and
+      // rotated the refresh token. Retry with the current one so it is
+      // blacklisted too.
+      const current = getRefreshToken()
+      if (current && current !== refresh) {
+        try {
+          await request<void>('/auth/logout/', {
+            method: 'POST',
+            body: { refresh: current },
+          })
+        } catch {
+          // The local session is cleared either way.
+        }
+      }
+    } finally {
+      clearTokens()
+    }
+  },
+
+  /** Restore the saved session on boot, if the refresh token is still valid. */
+  async restoreSession(): Promise<User | null> {
+    if (!hasSession()) return null
+    try {
+      return await this.me()
+    } catch (error) {
+      // Keep the tokens when the backend is simply unreachable; the user can
+      // retry without signing in again.
+      if (!(error instanceof ApiError && error.status === 0)) clearTokens()
+      return null
+    }
+  },
+
+  // ---------------------------------------------------------- profile ---
+
+  me(): Promise<User> {
+    return request<User>('/me/')
+  },
+
+  updateMe(patch: UpdateProfileInput): Promise<User> {
+    return request<User>('/me/', { method: 'PATCH', body: patch })
+  },
+
+  // ------------------------------------------------------------ plans ---
+
+  async nearbyPlans(params: {
+    lat: number
+    lng: number
+    radius: number
+  }): Promise<Plan[]> {
+    const query = new URLSearchParams({
+      lat: String(params.lat),
+      lng: String(params.lng),
+      radius: String(params.radius),
+    })
+    const data = await request<{ plans: Plan[] }>(`/plans/nearby/?${query}`)
+    return data.plans
+  },
+
+  async myPlans(role: 'going' | 'hosting'): Promise<Plan[]> {
+    const data = await request<{ plans: Plan[] }>(`/me/plans/?role=${role}`)
+    return data.plans
+  },
+
+  plan(id: string): Promise<PlanDetail> {
+    return request<PlanDetail>(`/plans/${id}/`)
+  },
+
+  createPlan(input: CreatePlanInput): Promise<PlanDetail> {
+    return request<PlanDetail>('/plans/', { method: 'POST', body: input })
+  },
+
+  joinPlan(id: string): Promise<{ spotsLeft: number; alreadyMember: boolean }> {
+    return request(`/plans/${id}/join/`, { method: 'POST' })
+  },
+
+  leavePlan(id: string): Promise<void> {
+    return request<void>(`/plans/${id}/join/`, { method: 'DELETE' })
+  },
+
+  cancelPlan(id: string): Promise<void> {
+    return request<void>(`/plans/${id}/`, { method: 'DELETE' })
+  },
+}

@@ -1,0 +1,281 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { SESSION_EXPIRED_EVENT, api } from './api'
+import { DEMO_CENTER } from './geo'
+import type {
+  CreatePlanInput,
+  PlanDetail,
+  Point,
+  RegisterInput,
+  UpdateProfileInput,
+  User,
+} from './types'
+
+type Status = 'loading' | 'guest' | 'ready'
+type ToastTone = 'ok' | 'error'
+
+export interface Toast {
+  id: number
+  message: string
+  tone: ToastTone
+}
+
+export interface AuthResult {
+  ok: boolean
+  /** Formal, user-facing message when `ok` is false. */
+  error: string | null
+}
+
+interface AppContextValue {
+  status: Status
+  me: User | null
+  center: Point
+  toast: Toast | null
+  /** Bumped after any plan mutation so pages can refetch their lists. */
+  plansVersion: number
+  notify: (message: string, tone?: ToastTone) => void
+  login: (identifier: string, password: string) => Promise<AuthResult>
+  register: (input: RegisterInput) => Promise<AuthResult>
+  logout: () => Promise<void>
+  updateProfile: (patch: UpdateProfileInput) => Promise<boolean>
+  createPlan: (input: CreatePlanInput) => Promise<PlanDetail | null>
+  joinPlan: (planId: string) => Promise<boolean>
+  leavePlan: (planId: string) => Promise<boolean>
+  cancelPlan: (planId: string) => Promise<boolean>
+}
+
+const AppContext = createContext<AppContextValue | null>(null)
+
+function messageOf(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<Status>('loading')
+  const [me, setMe] = useState<User | null>(null)
+  const [toast, setToast] = useState<Toast | null>(null)
+  const [plansVersion, setPlansVersion] = useState(0)
+  const toastId = useRef(0)
+
+  const notify = useCallback((message: string, tone: ToastTone = 'ok') => {
+    toastId.current += 1
+    setToast({ id: toastId.current, message, tone })
+  }, [])
+
+  const bumpPlans = useCallback(() => setPlansVersion((value) => value + 1), [])
+
+  useEffect(() => {
+    let alive = true
+    api
+      .restoreSession()
+      .then((user) => {
+        if (!alive) return
+        setMe(user)
+        setStatus(user ? 'ready' : 'guest')
+      })
+      .catch(() => {
+        if (!alive) return
+        setMe(null)
+        setStatus('guest')
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 3600)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  useEffect(() => {
+    function handleExpired() {
+      setMe(null)
+      setStatus('guest')
+      bumpPlans()
+      notify('Your session expired. Sign in to continue.', 'error')
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired)
+  }, [bumpPlans, notify])
+
+  const login = useCallback(
+    async (identifier: string, password: string): Promise<AuthResult> => {
+      try {
+        const user = await api.login(identifier, password)
+        setMe(user)
+        setStatus('ready')
+        bumpPlans()
+        notify(`Welcome back, ${user.displayName.split(' ')[0]} 👋`)
+        return { ok: true, error: null }
+      } catch (error) {
+        return {
+          ok: false,
+          error: messageOf(error, 'We could not sign you in. Please try again.'),
+        }
+      }
+    },
+    [bumpPlans, notify],
+  )
+
+  const register = useCallback(
+    async (input: RegisterInput): Promise<AuthResult> => {
+      try {
+        const user = await api.register(input)
+        setMe(user)
+        setStatus('ready')
+        bumpPlans()
+        notify(`Welcome to Friender, ${user.displayName.split(' ')[0]} 👋`)
+        return { ok: true, error: null }
+      } catch (error) {
+        return {
+          ok: false,
+          error: messageOf(error, 'We could not create your account. Please try again.'),
+        }
+      }
+    },
+    [bumpPlans, notify],
+  )
+
+  const logout = useCallback(async () => {
+    await api.logout()
+    setMe(null)
+    setStatus('guest')
+    bumpPlans()
+    notify('Signed out')
+  }, [bumpPlans, notify])
+
+  const updateProfile = useCallback(
+    async (patch: UpdateProfileInput) => {
+      try {
+        setMe(await api.updateMe(patch))
+        bumpPlans()
+        return true
+      } catch (error) {
+        notify(messageOf(error, 'Could not update your profile'), 'error')
+        return false
+      }
+    },
+    [bumpPlans, notify],
+  )
+
+  const createPlan = useCallback(
+    async (input: CreatePlanInput) => {
+      try {
+        const plan = await api.createPlan(input)
+        bumpPlans()
+        notify('Plan posted — nearby people can see it now')
+        return plan
+      } catch (error) {
+        notify(messageOf(error, 'Could not post the plan'), 'error')
+        return null
+      }
+    },
+    [bumpPlans, notify],
+  )
+
+  const joinPlan = useCallback(
+    async (planId: string) => {
+      try {
+        await api.joinPlan(planId)
+        bumpPlans()
+        notify("You're in — see you there 🎉")
+        return true
+      } catch (error) {
+        notify(messageOf(error, 'Could not join'), 'error')
+        return false
+      }
+    },
+    [bumpPlans, notify],
+  )
+
+  const leavePlan = useCallback(
+    async (planId: string) => {
+      try {
+        await api.leavePlan(planId)
+        bumpPlans()
+        notify('You left the plan')
+        return true
+      } catch (error) {
+        notify(messageOf(error, 'Could not leave'), 'error')
+        return false
+      }
+    },
+    [bumpPlans, notify],
+  )
+
+  const cancelPlan = useCallback(
+    async (planId: string) => {
+      try {
+        await api.cancelPlan(planId)
+        bumpPlans()
+        notify('Plan cancelled')
+        return true
+      } catch (error) {
+        notify(messageOf(error, 'Could not cancel'), 'error')
+        return false
+      }
+    },
+    [bumpPlans, notify],
+  )
+
+  const center = useMemo<Point>(
+    () =>
+      me && me.lat !== null && me.lng !== null
+        ? { lat: me.lat, lng: me.lng }
+        : DEMO_CENTER,
+    [me],
+  )
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      status,
+      me,
+      center,
+      toast,
+      plansVersion,
+      notify,
+      login,
+      register,
+      logout,
+      updateProfile,
+      createPlan,
+      joinPlan,
+      leavePlan,
+      cancelPlan,
+    }),
+    [
+      status,
+      me,
+      center,
+      toast,
+      plansVersion,
+      notify,
+      login,
+      register,
+      logout,
+      updateProfile,
+      createPlan,
+      joinPlan,
+      leavePlan,
+      cancelPlan,
+    ],
+  )
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext)
+  if (!ctx) throw new Error('useApp must be used inside <AppProvider>')
+  return ctx
+}

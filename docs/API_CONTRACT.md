@@ -1,0 +1,410 @@
+# Friender API contract (v1)
+
+The React app talks to the Django REST Framework implementation in `backend/`
+through `src/lib/api.ts`, a small JWT client that stores its tokens in
+`localStorage` and refreshes them automatically.
+
+- Base URL: `http://localhost:8000/api`
+- All paths end with a trailing slash unless noted.
+- JSON, camelCase, ISO-8601 timestamps in UTC (`2026-10-24T18:30:00Z`).
+- Geo coordinates are WGS84 decimal degrees; distances are **metres**.
+- Auth header: `Authorization: Bearer <access-token>`.
+- Errors:
+
+```json
+{ "error": { "code": "plan_full", "message": "This plan is full" } }
+```
+
+## Authentication
+
+### POST `/api/auth/register/`
+
+```json
+{
+  "email": "zofia@example.com",
+  "password": "a-strong-password",
+  "handle": "zofia.warsaw",
+  "displayName": "Zofia",
+  "avatarEmoji": "🦊",
+  "avatarColor": "from-[#4a7a9e] to-[#3b6382]",
+  "bio": "Looking for weekday runs.",
+  "birthDate": "1998-04-12",
+  "radiusM": 5000,
+  "lat": 52.2297,
+  "lng": 21.0122,
+  "locationLabel": "Warsaw, Poland",
+  "interests": ["run", "coffee"]
+}
+```
+
+`handle` is optional; the server derives one from `displayName` when omitted.
+`interests` is a list of category ids. Returns `201`:
+
+```json
+{
+  "user": {
+    "id": "2f3c7e3a-7a0c-4b3f-9f0a-1b2c3d4e5f60",
+    "email": "zofia@example.com",
+    "handle": "zofia.warsaw",
+    "displayName": "Zofia",
+    "avatarEmoji": "🦊",
+    "avatarColor": "from-[#4a7a9e] to-[#3b6382]",
+    "bio": "Looking for weekday runs.",
+    "birthDate": "1998-04-12",
+    "locationLabel": "Warsaw, Poland",
+    "radiusM": 5000,
+    "lat": 52.2297,
+    "lng": 21.0122,
+    "interests": ["run", "coffee"],
+    "createdAt": "2026-10-24T18:30:00Z"
+  },
+  "access": "<jwt-access>",
+  "refresh": "<jwt-refresh>"
+}
+```
+
+### POST `/api/auth/login/`
+
+```json
+{ "identifier": "zofia@example.com", "password": "a-strong-password" }
+```
+
+`identifier` accepts either the email address or the public handle (with or
+without a leading `@`). Returns the same `user`, `access` and `refresh` shape as
+registration.
+
+Failed sign-ins use formal, specific messages instead of a generic
+“Invalid credentials” response:
+
+| Code | Meaning |
+| --- | --- |
+| `invalid_identifier` | The identifier is not a well-formed email address. |
+| `account_not_found` | No account matches the email address or handle. |
+| `invalid_password` | The account exists but the password is incorrect. |
+| `account_disabled` | The account exists but has been disabled. |
+
+### POST `/api/auth/refresh/`
+
+```json
+{ "refresh": "<jwt-refresh>" }
+```
+
+Returns a rotated `{ "access": "...", "refresh": "..." }` pair. Old refresh
+tokens are blacklisted after rotation.
+
+### POST `/api/auth/logout/`
+
+Authenticated. Body `{ "refresh": "<jwt-refresh>" }`. Returns `204`.
+
+## Profile
+
+### GET `/api/me/`
+
+Returns the authenticated user object shown in the registration example.
+
+### PATCH `/api/me/`
+
+Partial update; any subset of:
+
+```json
+{
+  "displayName": "Zofia",
+  "bio": "…",
+  "avatarEmoji": "🦊",
+  "avatarColor": "from-[#4a7a9e] to-[#3b6382]",
+  "birthDate": "1998-04-12",
+  "radiusM": 8000,
+  "lat": 52.24,
+  "lng": 21.03,
+  "locationLabel": "Warsaw, Poland",
+  "interests": ["run"]
+}
+```
+
+Send `lat` and `lng` together; supplying only one is a validation error.
+
+### GET `/api/users/{id}/`
+
+Public profile object. Requires authentication.
+
+### GET `/api/categories/`
+
+Public, no pagination.
+
+```json
+[
+  { "id": "hiking", "label": "Hiking", "emoji": "🥾", "accent": "#34d399", "sortOrder": 1 }
+]
+```
+
+## Plans
+
+### GET `/api/plans/nearby/`
+
+Query parameters:
+
+| Name | Default | Notes |
+| --- | --- | --- |
+| `lat`, `lng` | viewer location | Optional; the viewer's saved location is used when omitted |
+| `radius` | viewer radius | Clamped to the viewer's own `radiusM`; never larger |
+| `category` | all | Category id such as `hiking` |
+| `sort` | `soonest` | `soonest` or `nearest` |
+| `limit` | `50` | 1–50 |
+
+```json
+{
+  "plans": [
+    {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "hostId": "88888888-8888-4888-8888-888888888888",
+      "title": "Sunrise walk along the Vistula",
+      "description": "Easy walk along the river, out and back in about two hours.",
+      "categoryId": "hiking",
+      "placeLabel": "Bulwary Wiślane",
+      "lat": 52.2402,
+      "lng": 21.0354,
+      "distanceM": 1183.4,
+      "startsAt": "2026-10-25T06:00:00Z",
+      "durationMin": 180,
+      "maxPeople": 8,
+      "memberCount": 3,
+      "spotsLeft": 5,
+      "isFull": false,
+      "status": "open",
+      "isDemo": false,
+      "joined": false,
+      "hosting": false,
+      "host": {
+        "id": "88888888-8888-4888-8888-888888888888",
+        "handle": "kuba.runs",
+        "displayName": "Kuba",
+        "avatarEmoji": "🥾",
+        "avatarColor": "from-[#38a169] to-[#2f855a]"
+      },
+      "membersPreview": [
+        {
+          "id": "88888888-8888-4888-8888-888888888888",
+          "handle": "kuba.runs",
+          "displayName": "Kuba",
+          "avatarEmoji": "🥾",
+          "avatarColor": "from-[#38a169] to-[#2f855a]"
+        }
+      ]
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+Rules enforced by the API:
+
+1. Only `open`/`full` plans whose end time is still in the future are returned.
+2. The viewer's own discovery radius is the upper bound.
+3. `distanceM`, `spotsLeft`, `isFull`, `joined` and `hosting` are computed for
+   the viewer, never cached globally.
+
+### POST `/api/plans/`
+
+```json
+{
+  "title": "Sunrise walk along the Vistula",
+  "description": "Bring water; we meet by the fountains.",
+  "categoryId": "hiking",
+  "placeLabel": "Bulwary Wiślane",
+  "lat": 52.2297,
+  "lng": 21.0122,
+  "startsAt": "2026-10-25T06:00:00Z",
+  "durationMin": 180,
+  "maxPeople": 8
+}
+```
+
+Validation: title 3–70 characters, `startsAt` in the future,
+`2 <= maxPeople <= 50`, `15 <= durationMin <= 720`, and at most **3 open plans
+per host**. Returns `201` with the full plan detail object (including
+`members`). The host is added as the first member automatically.
+
+### GET `/api/plans/{id}/`
+
+Returns the plan object plus participants:
+
+```json
+{
+  "id": "a0000000-0000-4000-8000-000000000001",
+  "hostId": "88888888-8888-4888-8888-888888888888",
+  "title": "Sunrise walk along the Vistula",
+  "description": "Easy walk along the river, out and back in about two hours.",
+  "categoryId": "hiking",
+  "placeLabel": "Bulwary Wiślane",
+  "lat": 52.24166,
+  "lng": 21.0354,
+  "distanceM": 1183.4,
+  "startsAt": "2026-10-25T06:00:00Z",
+  "durationMin": 180,
+  "maxPeople": 8,
+  "memberCount": 3,
+  "spotsLeft": 5,
+  "isFull": false,
+  "status": "open",
+  "isDemo": false,
+  "joined": true,
+  "hosting": false,
+  "host": {
+    "id": "88888888-8888-4888-8888-888888888888",
+    "handle": "kuba.runs",
+    "displayName": "Kuba",
+    "avatarEmoji": "🥾",
+    "avatarColor": "from-[#38a169] to-[#2f855a]"
+  },
+  "membersPreview": [
+    {
+      "id": "88888888-8888-4888-8888-888888888888",
+      "handle": "kuba.runs",
+      "displayName": "Kuba",
+      "avatarEmoji": "🥾",
+      "avatarColor": "from-[#38a169] to-[#2f855a]"
+    }
+  ],
+  "members": [
+    {
+      "id": "88888888-8888-4888-8888-888888888888",
+      "handle": "kuba.runs",
+      "displayName": "Kuba",
+      "avatarEmoji": "🥾",
+      "avatarColor": "from-[#38a169] to-[#2f855a]",
+      "role": "host"
+    }
+  ]
+}
+```
+
+A cancelled plan returns `404 plan_not_found`.
+
+### POST `/api/plans/{id}/join/`
+
+No body. Returns `200`:
+
+```json
+{ "spotsLeft": 3, "status": "open", "alreadyMember": false }
+```
+
+| Status | Code | When |
+| --- | --- | --- |
+| `409` | `plan_full` | Capacity reached (row-locked, atomic) |
+| `409` | `plan_finished` | Plan already ended |
+| `404` | `plan_not_found` | Missing or cancelled |
+| `200` | — | Host or existing member is returned idempotently |
+
+### DELETE `/api/plans/{id}/join/`
+
+Leaves the plan. Host must cancel instead (`409 host_must_cancel`). Returns `204`.
+Leaving keeps the membership row with `status = "left"` so the history survives.
+
+### DELETE `/api/plans/{id}/`
+
+Host-only cancellation. Sets `status = "cancelled"` and returns `204`.
+`403 not_plan_host` for anyone else.
+
+### GET `/api/me/plans/?role=going|hosting`
+
+Returns `{ "plans": [ ...same card shape... ] }` for plans the viewer joined or
+hosts, soonest first.
+
+## Chat
+
+Every chat operation requires an authenticated user who has joined the plan.
+
+### GET `/api/plans/{id}/messages/`
+
+Returns the latest 50 messages, oldest first:
+
+```json
+{
+  "messages": [
+    {
+      "id": "b0000000-0000-4000-8000-000000000001",
+      "planId": "a0000000-0000-4000-8000-000000000001",
+      "authorId": "2f3c7e3a-7a0c-4b3f-9f0a-1b2c3d4e5f60",
+      "author": {
+        "id": "2f3c7e3a-7a0c-4b3f-9f0a-1b2c3d4e5f60",
+        "handle": "zofia.warsaw",
+        "displayName": "Zofia",
+        "avatarEmoji": "🦊",
+        "avatarColor": "from-[#4a7a9e] to-[#3b6382]"
+      },
+      "body": "I’ll be at the meeting spot five minutes early.",
+      "createdAt": "2026-10-24T18:31:00Z"
+    }
+  ]
+}
+```
+
+### POST `/api/plans/{id}/messages/`
+
+Fallback HTTP send. Body `{ "body": "..." }` (1–1000 characters). Saves the
+message and broadcasts it over the channel layer. Returns `201` with the message.
+
+### WebSocket `/ws/plans/{id}/?token=<access-token>`
+
+Connect with the same access token. The server closes with:
+
+| Code | Reason |
+| --- | --- |
+| `4401` | Missing/invalid token |
+| `4403` | Viewer is not a joined member |
+| `4404` | Plan missing or cancelled |
+
+Server frames:
+
+```json
+{ "type": "connected", "planId": "a0000000-0000-4000-8000-000000000001" }
+```
+
+```json
+{
+  "type": "message",
+  "message": {
+    "id": "b0000000-0000-4000-8000-000000000001",
+    "planId": "a0000000-0000-4000-8000-000000000001",
+    "body": "See you there!",
+    "createdAt": "2026-10-24T18:31:00Z",
+    "author": {
+      "id": "2f3c7e3a-7a0c-4b3f-9f0a-1b2c3d4e5f60",
+      "handle": "zofia.warsaw",
+      "displayName": "Zofia",
+      "avatarEmoji": "🦊",
+      "avatarColor": "from-[#4a7a9e] to-[#3b6382]"
+    }
+  }
+}
+```
+
+Client send frame:
+
+```json
+{ "body": "See you there!" }
+```
+
+Envelope notes:
+
+- Every REST path is prefixed with `/api/`.
+- The Vite dev server proxies `/api` and `/ws` to `http://localhost:8000`.
+- `src/lib/api.ts` is the real client: it stores the access/refresh pair in
+  `localStorage`, retries one expired request after refreshing, and clears the
+  session if the refresh token is rejected.
+
+## Backend implementation map
+
+| Contract route | Django view / consumer |
+| --- | --- |
+| `POST /api/auth/register/` | `apps.accounts.views.RegisterView` |
+| `POST /api/auth/login/` | `apps.accounts.views.LoginView` |
+| `GET/PATCH /api/me/` | `apps.accounts.views.MeView` |
+| `GET /api/categories/` | `apps.catalog.views.CategoryListView` |
+| `GET /api/plans/nearby/` | `apps.plans.views.NearbyPlansView` |
+| `POST /api/plans/` | `apps.plans.views.PlanListCreateView` |
+| `GET/DELETE /api/plans/{id}/` | `apps.plans.views.PlanDetailView` |
+| `POST/DELETE /api/plans/{id}/join/` | `apps.plans.views.PlanJoinView` |
+| `GET /api/me/plans/` | `apps.plans.views.MyPlansView` |
+| `GET/POST /api/plans/{id}/messages/` | `apps.chat.views.PlanMessagesView` |
+| `WS /ws/plans/{id}/` | `apps.chat.consumers.PlanChatConsumer` |

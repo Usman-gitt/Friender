@@ -1,0 +1,132 @@
+import uuid
+
+from django.conf import settings
+from django.contrib.gis.db import models as gis_models
+from django.contrib.postgres.indexes import GistIndex
+from django.db import models
+
+
+class PlanStatus(models.TextChoices):
+    OPEN = "open", "Open"
+    FULL = "full", "Full"
+    CANCELLED = "cancelled", "Cancelled"
+    COMPLETED = "completed", "Completed"
+
+
+class MemberRole(models.TextChoices):
+    HOST = "host", "Host"
+    MEMBER = "member", "Member"
+
+
+class MemberStatus(models.TextChoices):
+    JOINED = "joined", "Joined"
+    WAITLISTED = "waitlisted", "Waitlisted"
+    LEFT = "left", "Left"
+
+
+class Plan(models.Model):
+    """An activity posted by a host for people nearby to join."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    host = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="hosted_plans",
+    )
+    category = models.ForeignKey(
+        "catalog.Category",
+        on_delete=models.PROTECT,
+        related_name="plans",
+    )
+    title = models.CharField(max_length=70)
+    description = models.CharField(max_length=240, blank=True, default="")
+    location = gis_models.PointField(geography=True, srid=4326)
+    place_label = models.CharField(max_length=60, default="Near you")
+    starts_at = models.DateTimeField()
+    duration_min = models.PositiveSmallIntegerField(default=120)
+    max_people = models.PositiveSmallIntegerField(default=6)
+    status = models.CharField(
+        max_length=16,
+        choices=PlanStatus.choices,
+        default=PlanStatus.OPEN,
+    )
+    is_demo = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "plans"
+        ordering = ["starts_at"]
+        indexes = [
+            GistIndex(fields=["location"], name="plans_location_gix"),
+            models.Index(
+                fields=["starts_at"],
+                name="plans_upcoming_idx",
+                condition=models.Q(status__in=["open", "full"]),
+            ),
+            models.Index(fields=["host", "-starts_at"], name="plans_host_idx"),
+            models.Index(
+                fields=["category", "starts_at"],
+                name="plans_category_idx",
+                condition=models.Q(status__in=["open", "full"]),
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(duration_min__gte=15) & models.Q(duration_min__lte=720),
+                name="plans_duration_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(max_people__gte=2) & models.Q(max_people__lte=50),
+                name="plans_max_people_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["open", "full", "cancelled", "completed"]),
+                name="plans_status_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class PlanMember(models.Model):
+    """Join table. The host always has a row with role='host'."""
+
+    plan = models.ForeignKey(Plan, on_delete=models.CASCADE, related_name="members")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="plan_memberships",
+    )
+    role = models.CharField(
+        max_length=8,
+        choices=MemberRole.choices,
+        default=MemberRole.MEMBER,
+    )
+    status = models.CharField(
+        max_length=12,
+        choices=MemberStatus.choices,
+        default=MemberStatus.JOINED,
+    )
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "plan_members"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("plan", "user"),
+                name="plan_members_unique",
+            ),
+            models.UniqueConstraint(
+                fields=("plan",),
+                condition=models.Q(role="host"),
+                name="plan_members_one_host_idx",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "status"], name="plan_members_user_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} in {self.plan_id} ({self.status})"

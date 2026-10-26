@@ -1,0 +1,249 @@
+<div align="center">
+  <img src="public/logo.svg" alt="Friender logo" width="88" height="88" />
+  <h1>Friender</h1>
+  <p><strong>Plans, not matches.</strong> Post an activity, and the people around you can join in one tap.</p>
+</div>
+
+---
+
+Friender is a location-aware social app built around real-world plans instead of
+swiping. Create a walk, a run, a coffee, a game night, or anything else you feel
+like doing. People within your discovery radius see it, join, and meet you there.
+
+The project is a complete full-stack application: a React + TypeScript frontend
+and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
+
+## Features
+
+- **Real accounts** — registration, JWT sign-in, token refresh, and sign-out.
+- **Nearby discovery** — plans are filtered by distance from Warsaw or your GPS
+  position, with a configurable discovery radius.
+- **Plans** — create, browse, join, leave, and cancel plans. Hosts can manage
+  their own plans and capacity is enforced transactionally.
+- **Group chat** — real-time plan chat over Django Channels and WebSockets.
+- **Profiles** — display name, handle, bio, avatar, interests, and location.
+- **Poland-focused** — Warsaw is the default city and the copy is written around
+  real neighbourhoods and activities.
+- **Responsive UI** — mobile-first layout with a light palette and accessible
+  form validation.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4 |
+| API | Python 3.12, Django 5.2, Django REST Framework, GeoDjango |
+| Auth | JWT access/refresh tokens (`djangorestframework-simplejwt`) |
+| Real-time messaging | Django Channels, Daphne, Redis |
+| Database | PostgreSQL 16 + PostGIS |
+| Background jobs | Celery + Redis |
+| Maps | Leaflet / React-Leaflet (planned) |
+
+## Project structure
+
+```text
+src/                        React app (Vite)
+  components/               AppShell, PlanCard, Avatar, Logo, Toast, UI primitives
+  lib/                      types, JWT API client, app store, geo helpers
+  pages/                    Auth, Discover, CreatePlan, MyPlans, PlanDetail, Profile
+backend/                    Django project
+  friender/                 settings, ASGI, Celery, URL root
+  apps/accounts/            custom user, registration, JWT login, profile
+  apps/catalog/             activity categories
+  apps/plans/               plans, join/leave, nearby feed, Celery task
+  apps/chat/                plan group chat over Channels + Redis
+db/                         reference SQL from the first prototype
+docs/API_CONTRACT.md        HTTP + WebSocket API contract
+public/logo.svg             replaceable brand mark (also the favicon)
+```
+
+## Requirements
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) with Docker
+  Compose — recommended way to run the backend.
+- **Node.js 20.19+** and npm — required by Vite 8.
+- Ports `5173`, `8000`, `5432`, and `6379` free.
+
+Running the backend without Docker additionally requires Python 3.12,
+PostgreSQL with PostGIS, Redis, and GDAL/GEOS/PROJ.
+
+## Run locally
+
+### 1. Start the backend
+
+From the project root:
+
+```bash
+docker compose up -d --build
+```
+
+This starts:
+
+- PostgreSQL + PostGIS
+- Redis
+- the Django/Daphne API (runs migrations automatically on boot)
+- a Celery worker
+- Celery beat
+
+Check that the API is healthy:
+
+```bash
+curl http://localhost:8000/api/health/
+```
+
+Expected response:
+
+```json
+{"status":"ok","service":"friender-api"}
+```
+
+### 2. Start the frontend
+
+In a second terminal:
+
+```bash
+npm install
+npm run dev
+```
+
+Open **http://localhost:5173** and create an account from the sign-in screen.
+The backend starts with no users or plans.
+
+> On Windows PowerShell, use `npm.cmd install` / `npm.cmd run dev` if scripts are
+> blocked by the execution policy.
+
+The Vite dev server proxies `/api` and `/ws` to `http://localhost:8000`, so the
+browser talks to Django on the same origin.
+
+### 3. Optional: Django admin
+
+```bash
+docker compose exec api python manage.py createsuperuser
+```
+
+Then open **http://localhost:8000/admin/**.
+
+## Useful URLs
+
+| Service | URL |
+| --- | --- |
+| Frontend | http://localhost:5173 |
+| API | http://localhost:8000/api |
+| API health | http://localhost:8000/api/health/ |
+| Django admin | http://localhost:8000/admin/ |
+| WebSocket example | `ws://localhost:8000/ws/plans/{id}/?token=<access>` |
+
+## Environment variables
+
+Docker Compose ships with development defaults, so no `.env` file is required
+for the normal local setup. To override them, create a root `.env` file or set
+environment variables before starting Compose.
+
+For a non-Docker backend, copy the documented template:
+
+```bash
+cd backend
+cp .env.example .env        # Windows: Copy-Item .env.example .env
+```
+
+`backend/.env.example` contains every supported setting. Never commit a real
+`.env` file.
+
+## Backend without Docker
+
+Requires local PostgreSQL/PostGIS and Redis, plus GDAL/GEOS for GeoDjango. On
+Windows, point `GDAL_LIBRARY_PATH` and `GEOS_LIBRARY_PATH` at the installed
+DLLs.
+
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate        # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env          # adjust database and Redis values
+python manage.py migrate
+python manage.py runserver    # Daphne serves HTTP + WebSockets
+```
+
+## API overview
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/auth/register/` | Create an account and return a JWT pair |
+| `POST` | `/api/auth/login/` | Sign in with email or handle + password |
+| `POST` | `/api/auth/refresh/` | Rotate a refresh token |
+| `POST` | `/api/auth/logout/` | Blacklist a refresh token |
+| `GET/PATCH` | `/api/me/` | Read or update the current profile |
+| `GET` | `/api/users/{id}/` | Public profile |
+| `GET` | `/api/categories/` | Activity catalogue |
+| `GET` | `/api/plans/nearby/` | Distance-limited plan feed |
+| `POST` | `/api/plans/` | Create a plan |
+| `GET/DELETE` | `/api/plans/{id}/` | Plan detail / host cancels |
+| `POST/DELETE` | `/api/plans/{id}/join/` | Join or leave a plan |
+| `GET` | `/api/me/plans/?role=going\|hosting` | Plans for the current user |
+| `GET/POST` | `/api/plans/{id}/messages/` | Chat history / fallback send |
+| `WS` | `/ws/plans/{id}/?token=<access>` | Real-time plan chat |
+
+Failed sign-ins return specific, formal messages:
+
+| Code | Meaning |
+| --- | --- |
+| `invalid_identifier` | The identifier is not a well-formed email address |
+| `account_not_found` | No account matches the email address or handle |
+| `invalid_password` | The account exists but the password is incorrect |
+| `account_disabled` | The account exists but has been disabled |
+
+See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for request and response
+examples.
+
+## Data model
+
+```text
+users (custom account + PostGIS point + discovery radius)
+  └─ user_interests
+plans (host, category, location, time, capacity, status)
+  ├─ plan_members (host/member, join state)
+  └─ plan_messages (group chat)
+categories (fixed catalogue seeded by a data migration)
+```
+
+The Django migrations in `backend/apps/*/migrations/` are the source of truth.
+Files in `db/` are kept as reference from the original SQL prototype.
+
+## Auth and sessions
+
+The frontend talks to Django through `src/lib/api.ts`. Access and refresh tokens
+are stored in `localStorage`, refreshed automatically, and cleared on sign-out
+or when the refresh token becomes invalid.
+
+- Access tokens last 60 minutes.
+- Refresh tokens last 14 days and rotate on refresh.
+- A host counts as a member of their own plan.
+- Capacity is checked inside a row-locked transaction, so the last spot cannot be
+  oversold.
+- A host may have at most three open plans.
+- Celery beat marks finished plans as `completed` every five minutes.
+
+## Development checks
+
+```bash
+npm run build     # TypeScript + production bundle
+npm run lint      # oxlint
+docker compose exec api python manage.py check
+```
+
+## Branding
+
+`public/logo.svg` is the single replaceable logo file. It is used by:
+
+- the header,
+- the splash screen,
+- the sign-in screen,
+- and the browser tab icon.
+
+Replace that file with your own square artwork (for example,
+`viewBox="0 0 64 64"`) and it will scale cleanly everywhere.
+
+## License
+
+This is a private project. All rights reserved.

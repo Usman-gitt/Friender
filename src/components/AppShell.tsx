@@ -1,0 +1,86 @@
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { CalendarCheck, Compass, LogOut, Plus, User } from 'lucide-react'
+import clsx from 'clsx'
+import { Avatar } from './Avatar'
+import { Logo } from './Logo'
+import { Toast } from './Toast'
+import { useApp } from '../lib/store'
+
+const tabs = [
+  { to: '/', label: 'Discover', icon: Compass, end: true },
+  { to: '/plans', label: 'Your plans', icon: CalendarCheck, end: false },
+  { to: '/profile', label: 'Profile', icon: User, end: false },
+]
+
+export function AppShell() {
+  const { me, logout } = useApp()
+  const navigate = useNavigate()
+
+  async function handleSignOut() {
+    await logout()
+    navigate('/', { replace: true })
+  }
+
+  return (
+    <div className="app-bg min-h-dvh text-ink">
+      <header className="sticky top-0 z-40 border-b border-line bg-card/90 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 w-full max-w-5xl items-center gap-2 px-4 md:px-8">
+          <Link to="/" className="press mr-1 shrink-0" aria-label="Friender home">
+            <Logo />
+          </Link>
+
+          <nav className="flex items-center gap-1">
+            {tabs.map((tab) => (
+              <NavLink
+                key={tab.to}
+                to={tab.to}
+                end={tab.end}
+                className={({ isActive }) =>
+                  clsx(
+                    'press flex items-center gap-2 rounded-xl px-2.5 py-2 text-[12.5px] font-semibold',
+                    isActive
+                      ? 'bg-brand text-white'
+                      : 'text-muted hover:bg-input hover:text-ink',
+                  )
+                }
+              >
+                <tab.icon className="h-4 w-4" />
+                <span className="hidden sm:inline">{tab.label}</span>
+              </NavLink>
+            ))}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-2">
+            <Link
+              to="/create"
+              className="press inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand px-3 text-[12.5px] font-bold text-white shadow-[0_10px_26px_-14px_rgba(74,122,158,0.9)] hover:bg-brand-hover"
+            >
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">New plan</span>
+            </Link>
+            {me ? (
+              <Link to="/profile" aria-label="Your profile" className="press">
+                <Avatar user={me} size="sm" className="ring-2 ring-line" />
+              </Link>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              aria-label="Sign out"
+              title="Sign out"
+              className="press hidden h-10 w-10 place-items-center rounded-xl border border-line bg-card text-muted hover:border-disabled hover:bg-input hover:text-ink sm:grid"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-5xl px-4 pb-20 pt-6 md:px-8 md:pt-10">
+        <Outlet />
+      </main>
+
+      <Toast />
+    </div>
+  )
+}

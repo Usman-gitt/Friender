@@ -1,0 +1,105 @@
+import uuid
+
+from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
+from django.contrib.gis.db import models as gis_models
+from django.core.validators import RegexValidator
+from django.db import models
+from django.utils import timezone
+
+from apps.catalog.models import Category
+
+from .managers import UserManager
+
+handle_validator = RegexValidator(
+    regex=r"^[a-z0-9._]{3,24}$",
+    message="Handle must be 3–24 characters: lowercase letters, numbers, dots or underscores.",
+)
+
+
+class User(AbstractBaseUser, PermissionsMixin):
+    """Friender account.
+
+    `handle` is the public @name, `email` is the login identity. Location is a
+    PostGIS geography point so distance filters stay in metres.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(unique=True)
+    handle = models.CharField(
+        max_length=24,
+        unique=True,
+        validators=[handle_validator],
+    )
+    display_name = models.CharField(max_length=28)
+    avatar_emoji = models.CharField(max_length=8, default="🙂")
+    avatar_color = models.CharField(
+        max_length=64,
+        default="from-violet-500 to-fuchsia-500",
+    )
+    bio = models.CharField(max_length=120, blank=True, default="")
+    birth_date = models.DateField(null=True, blank=True)
+    location = gis_models.PointField(geography=True, srid=4326, null=True, blank=True)
+    location_label = models.CharField(max_length=60, default="Your area")
+    radius_m = models.PositiveIntegerField(default=5000)
+    interests = models.ManyToManyField(
+        Category,
+        through="UserInterest",
+        related_name="interested_users",
+        blank=True,
+    )
+    is_active = models.BooleanField(default=True)
+    is_staff = models.BooleanField(default=False)
+    date_joined = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = UserManager()
+
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = ["handle", "display_name"]
+
+    class Meta:
+        db_table = "users"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(radius_m__gte=500) & models.Q(radius_m__lte=20000),
+                name="users_radius_range",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.email = self.email.strip().lower()
+        self.handle = self.handle.strip().lower()
+        super().save(*args, **kwargs)
+
+    def get_full_name(self) -> str:
+        return self.display_name
+
+    def get_short_name(self) -> str:
+        return self.display_name.split(" ")[0]
+
+    def __str__(self) -> str:
+        return f"@{self.handle} ({self.display_name})"
+
+
+class UserInterest(models.Model):
+    """Onboarding chips: which activities a person cares about."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="interest_links")
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.CASCADE,
+        related_name="user_links",
+    )
+
+    class Meta:
+        db_table = "user_interests"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "category"),
+                name="user_interests_unique",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} → {self.category_id}"

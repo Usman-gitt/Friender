@@ -1,0 +1,108 @@
+name: friender
+
+x-backend-env: &backend-env
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-only-change-me-before-deploying}
+  DJANGO_DEBUG: ${DJANGO_DEBUG:-1}
+  DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0,[::1],api}
+  DB_NAME: ${DB_NAME:-friender}
+  DB_USER: ${DB_USER:-friender}
+  DB_PASSWORD: ${DB_PASSWORD:-friender}
+  DB_HOST: db
+  DB_PORT: "5432"
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/0
+  CELERY_RESULT_BACKEND: redis://redis:6379/1
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: friender-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-friender}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-friender}
+      POSTGRES_DB: ${DB_NAME:-friender}
+    ports:
+      - "5432:5432"
+    volumes:
+      - friender_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-friender} -d ${DB_NAME:-friender}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    container_name: friender-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - friender_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build:
+      context: ./backend
+    container_name: friender-api
+    restart: unless-stopped
+    command: >
+      sh -c "python manage.py migrate &&
+             daphne -b 0.0.0.0 -p 8000 friender.asgi:application"
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    environment: *backend-env
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/')",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+    container_name: friender-worker
+    restart: unless-stopped
+    command: celery -A friender worker -l info
+    volumes:
+      - ./backend:/app
+    environment: *backend-env
+    depends_on:
+      api:
+        condition: service_healthy
+
+  beat:
+    build:
+      context: ./backend
+    container_name: friender-beat
+    restart: unless-stopped
+    command: celery -A friender beat -l info
+    volumes:
+      - ./backend:/app
+    environment: *backend-env
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  friender_pgdata:
+  friender_redisdata:
