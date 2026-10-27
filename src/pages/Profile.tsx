@@ -6,6 +6,7 @@ import { PageHeader } from '../components/EmptyState'
 import { Button, Field, Label, Pill, inputClass } from '../components/ui'
 import { AVATAR_COLORS, AVATAR_EMOJI, CATEGORIES, RADIUS_OPTIONS } from '../lib/categories'
 import { formatDistance } from '../lib/format'
+import { reverseGeocode } from '../lib/geocode'
 import { useApp } from '../lib/store'
 import type { CategoryId } from '../lib/types'
 
@@ -15,6 +16,7 @@ export function Profile() {
   const [name, setName] = useState(me?.displayName ?? '')
   const [bio, setBio] = useState(me?.bio ?? '')
   const [locationLabel, setLocationLabel] = useState(me?.locationLabel ?? 'Warsaw, Poland')
+  const [estimatedAddress, setEstimatedAddress] = useState('')
   const [radius, setRadius] = useState(me?.radiusM ?? 5000)
   const [locating, setLocating] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
@@ -60,14 +62,31 @@ export function Profile() {
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
       async (position) => {
-        const ok = await updateProfile({
+        const point = {
           lat: position.coords.latitude,
           lng: position.coords.longitude,
-          locationLabel: 'Your area',
-        })
-        if (ok) setLocationLabel('Your area')
-        setLocating(false)
-        if (ok) notify('Location refreshed')
+        }
+        try {
+          const estimate = await reverseGeocode(point)
+          const label = `${estimate.city}, ${estimate.country}`
+          const ok = await updateProfile({
+            lat: point.lat,
+            lng: point.lng,
+            locationLabel: label,
+          })
+          if (ok) {
+            setLocationLabel(label)
+            setEstimatedAddress(estimate.address)
+            notify(`Estimated location: ${estimate.address}`)
+          }
+        } catch (error) {
+          notify(
+            error instanceof Error ? error.message : 'Could not estimate your address',
+            'error',
+          )
+        } finally {
+          setLocating(false)
+        }
       },
       () => {
         setLocating(false)
@@ -217,12 +236,13 @@ export function Profile() {
             aria-label="Location label"
             className="w-full bg-transparent text-[12px] font-semibold text-ink outline-none"
           />
-          <span className="shrink-0 text-[10px] text-muted">
-            {me.lat !== null && me.lng !== null
-              ? `${me.lat.toFixed(3)}, ${me.lng.toFixed(3)}`
-              : 'No coordinates'}
-          </span>
         </div>
+
+        <p className="text-[10.5px] leading-relaxed text-muted">
+          {estimatedAddress
+            ? `Estimated address: ${estimatedAddress}`
+            : 'The GPS button fills in an estimated address. Raw coordinates are never shown.'}
+        </p>
       </section>
 
       <section className="card mt-4 p-5">

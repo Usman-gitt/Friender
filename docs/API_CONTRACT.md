@@ -160,20 +160,28 @@ Query parameters:
       "title": "Sunrise walk along the Vistula",
       "description": "Easy walk along the river, out and back in about two hours.",
       "categoryId": "hiking",
-      "placeLabel": "Bulwary Wiślane",
-      "lat": 52.2402,
-      "lng": 21.0354,
-      "distanceM": 1183.4,
+      "city": "Warsaw",
+      "country": "Poland",
+      "placeLabel": "",
+      "address": "",
+      "areaLabel": "",
+      "joinPolicy": "open",
+      "locationLevel": "city",
+      "lat": null,
+      "lng": null,
+      "distanceM": 1200,
       "startsAt": "2026-10-25T06:00:00Z",
       "durationMin": 180,
       "maxPeople": 8,
       "memberCount": 3,
+      "pendingCount": 0,
       "spotsLeft": 5,
       "isFull": false,
       "status": "open",
       "isDemo": false,
       "joined": false,
       "hosting": false,
+      "requestPending": false,
       "host": {
         "id": "88888888-8888-4888-8888-888888888888",
         "handle": "kuba.runs",
@@ -200,8 +208,19 @@ Rules enforced by the API:
 
 1. Only `open`/`full` plans whose end time is still in the future are returned.
 2. The viewer's own discovery radius is the upper bound.
-3. `distanceM`, `spotsLeft`, `isFull`, `joined` and `hosting` are computed for
-   the viewer, never cached globally.
+3. `distanceM`, `spotsLeft`, `isFull`, `joined`, `hosting`, `requestPending` and
+   `pendingCount` are computed for the viewer, never cached globally.
+4. Location privacy is decided server-side from the viewer's relationship to the
+   plan:
+
+   | `locationLevel` | Viewer | `lat` / `lng` | `placeLabel` / `address` | `areaLabel` |
+   | --- | --- | --- | --- | --- |
+   | `exact` | Host | Exact point | Exact values | Exact value |
+   | `approximate` | Accepted member | Stable point 140–260 m away | `""` | Neighbourhood |
+   | `city` | Public viewer or pending applicant | `null` | `""` | `""` |
+
+   `city` and `country` are always returned. `distanceM` is rounded to 100 m for
+   everyone except the host so the exact pin cannot be triangulated.
 
 ### POST `/api/plans/`
 
@@ -211,6 +230,11 @@ Rules enforced by the API:
   "description": "Bring water; we meet by the fountains.",
   "categoryId": "hiking",
   "placeLabel": "Bulwary Wiślane",
+  "city": "Warsaw",
+  "country": "Poland",
+  "areaLabel": "Śródmieście",
+  "address": "Bulwary Wiślane, 00-001 Warsaw, Poland",
+  "joinPolicy": "approval",
   "lat": 52.2297,
   "lng": 21.0122,
   "startsAt": "2026-10-25T06:00:00Z",
@@ -220,13 +244,20 @@ Rules enforced by the API:
 ```
 
 Validation: title 3–70 characters, `startsAt` in the future,
-`2 <= maxPeople <= 50`, `15 <= durationMin <= 720`, and at most **3 open plans
-per host**. Returns `201` with the full plan detail object (including
+`2 <= maxPeople <= 50`, `15 <= durationMin <= 720`, `city` and `country`
+required, `joinPolicy` one of `open` or `approval`, and at most **3 open plans
+per host**. `placeLabel` defaults to `areaLabel`, then `city`, then
+`"Meeting point"`. Returns `201` with the full plan detail object (including
 `members`). The host is added as the first member automatically.
+
+`lat`/`lng` must come from the map picker in the client; the coordinates are
+stored exactly and only ever returned to the host.
 
 ### GET `/api/plans/{id}/`
 
-Returns the plan object plus participants:
+Returns the plan object plus participants. The example below is what an
+**accepted member** sees — `locationLevel: "approximate"`, a nearby pin and the
+neighbourhood name, with the exact address blanked out:
 
 ```json
 {
@@ -235,20 +266,28 @@ Returns the plan object plus participants:
   "title": "Sunrise walk along the Vistula",
   "description": "Easy walk along the river, out and back in about two hours.",
   "categoryId": "hiking",
-  "placeLabel": "Bulwary Wiślane",
+  "city": "Warsaw",
+  "country": "Poland",
+  "placeLabel": "",
+  "address": "",
+  "areaLabel": "Śródmieście",
+  "joinPolicy": "approval",
+  "locationLevel": "approximate",
   "lat": 52.24166,
-  "lng": 21.0354,
-  "distanceM": 1183.4,
+  "lng": 21.03572,
+  "distanceM": 1200,
   "startsAt": "2026-10-25T06:00:00Z",
   "durationMin": 180,
   "maxPeople": 8,
   "memberCount": 3,
+  "pendingCount": 0,
   "spotsLeft": 5,
   "isFull": false,
   "status": "open",
   "isDemo": false,
   "joined": true,
   "hosting": false,
+  "requestPending": false,
   "host": {
     "id": "88888888-8888-4888-8888-888888888888",
     "handle": "kuba.runs",
@@ -274,18 +313,33 @@ Returns the plan object plus participants:
       "avatarColor": "from-[#38a169] to-[#2f855a]",
       "role": "host"
     }
-  ]
+  ],
+  "joinRequests": []
 }
 ```
+
+For the host, the same object has `locationLevel: "exact"`, the real `lat`/`lng`,
+the real `placeLabel`/`address`, and `joinRequests` populated with pending
+applicants (each with `id`, `handle`, `displayName`, avatar fields, `role`,
+`status: "pending"` and `joinedAt`). Everyone else always receives
+`joinRequests: []` and `pendingCount: 0`.
 
 A cancelled plan returns `404 plan_not_found`.
 
 ### POST `/api/plans/{id}/join/`
 
-No body. Returns `200`:
+No body. `open` plans join instantly; `approval` plans create a pending request.
+Returns `200`:
 
 ```json
-{ "spotsLeft": 3, "status": "open", "alreadyMember": false }
+{
+  "spotsLeft": 3,
+  "status": "open",
+  "alreadyMember": false,
+  "requestPending": true,
+  "joinPolicy": "approval",
+  "role": "member"
+}
 ```
 
 | Status | Code | When |
@@ -293,22 +347,61 @@ No body. Returns `200`:
 | `409` | `plan_full` | Capacity reached (row-locked, atomic) |
 | `409` | `plan_finished` | Plan already ended |
 | `404` | `plan_not_found` | Missing or cancelled |
-| `200` | — | Host or existing member is returned idempotently |
+| `200` | — | Host, existing member, or existing pending request is returned idempotently |
 
 ### DELETE `/api/plans/{id}/join/`
 
-Leaves the plan. Host must cancel instead (`409 host_must_cancel`). Returns `204`.
-Leaving keeps the membership row with `status = "left"` so the history survives.
+Leaves the plan, or cancels a pending join request. Host must cancel instead
+(`409 host_must_cancel`). Returns `204`. Leaving keeps the membership row with
+`status = "left"`; a cancelled request keeps it with `status = "left"` so the
+applicant can ask again later.
+
+### POST `/api/plans/{id}/requests/{user_id}/`
+
+Host-only. Reviews one pending applicant:
+
+```json
+{ "action": "approve" }
+```
+
+`action` must be `approve` or `decline`. Approving promotes the request to a
+joined member and returns:
+
+```json
+{
+  "decision": "approved",
+  "userId": "2f3c7e3a-7a0c-4b3f-9f0a-1b2c3d4e5f60",
+  "member": { "id": "2f3c7e3a-7a0c-4b3f-9f0a-1b2c3d4e5f60", "role": "member", "status": "joined" },
+  "memberCount": 4,
+  "spotsLeft": 4,
+  "pendingCount": 0
+}
+```
+
+Declining returns `{ "decision": "declined", "userId": "...", "pendingCount": 0 }`.
+Once approved, the applicant's next `GET /api/plans/{id}/` switches from
+`locationLevel: "city"` to `"approximate"`.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `not_plan_host` | Viewer is not the host |
+| `404` | `join_request_not_found` | No pending request for that user |
+| `409` | `plan_full` | Capacity reached while approving |
+| `409` | `plan_not_active` | Plan cancelled, completed or finished |
+| `400` | — | `action` is not `approve`/`decline` |
 
 ### DELETE `/api/plans/{id}/`
 
 Host-only cancellation. Sets `status = "cancelled"` and returns `204`.
 `403 not_plan_host` for anyone else.
 
-### GET `/api/me/plans/?role=going|hosting`
+### GET `/api/me/plans/?role=going|requested|hosting`
 
-Returns `{ "plans": [ ...same card shape... ] }` for plans the viewer joined or
-hosts, soonest first.
+Returns `{ "plans": [ ...same card shape... ] }`, soonest first:
+
+- `going` — plans the viewer has joined.
+- `requested` — plans where the viewer has a pending join request.
+- `hosting` — plans the viewer hosts.
 
 ## Chat
 
@@ -405,6 +498,7 @@ Envelope notes:
 | `POST /api/plans/` | `apps.plans.views.PlanListCreateView` |
 | `GET/DELETE /api/plans/{id}/` | `apps.plans.views.PlanDetailView` |
 | `POST/DELETE /api/plans/{id}/join/` | `apps.plans.views.PlanJoinView` |
+| `POST /api/plans/{id}/requests/{user_id}/` | `apps.plans.views.PlanRequestDecisionView` |
 | `GET /api/me/plans/` | `apps.plans.views.MyPlansView` |
 | `GET/POST /api/plans/{id}/messages/` | `apps.chat.views.PlanMessagesView` |
 | `WS /ws/plans/{id}/` | `apps.chat.consumers.PlanChatConsumer` |

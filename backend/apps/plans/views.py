@@ -9,8 +9,13 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 
-from .models import MemberRole, MemberStatus, Plan, PlanMember, PlanStatus
-from .serializers import PlanCardSerializer, PlanCreateSerializer, PlanDetailSerializer
+from .models import JoinPolicy, MemberRole, MemberStatus, Plan, PlanMember, PlanStatus
+from .serializers import (
+    PlanCardSerializer,
+    PlanCreateSerializer,
+    PlanDetailSerializer,
+    PlanMemberSerializer,
+)
 from .services import base_queryset, has_finished, sync_plan_status, upcoming_queryset
 
 MAX_OPEN_PLANS_PER_HOST = 3
@@ -162,7 +167,7 @@ class PlanDetailView(APIView):
 
 
 class PlanJoinView(APIView):
-    """POST /api/plans/<id>/join/ and DELETE to leave."""
+    """POST /api/plans/<id>/join/ and DELETE to leave or cancel a request."""
 
     def post(self, request, pk):
         with transaction.atomic():
@@ -190,6 +195,8 @@ class PlanJoinView(APIView):
                         "spotsLeft": max(0, plan.max_people - count),
                         "status": plan.status,
                         "alreadyMember": True,
+                        "requestPending": False,
+                        "joinPolicy": plan.join_policy,
                         "role": MemberRole.HOST,
                     }
                 )
@@ -201,12 +208,49 @@ class PlanJoinView(APIView):
                         "spotsLeft": max(0, plan.max_people - count),
                         "status": plan.status,
                         "alreadyMember": True,
+                        "requestPending": False,
+                        "joinPolicy": plan.join_policy,
+                        "role": membership.role,
+                    }
+                )
+            if membership and membership.status == MemberStatus.PENDING:
+                return Response(
+                    {
+                        "spotsLeft": max(0, plan.max_people - count),
+                        "status": plan.status,
+                        "alreadyMember": False,
+                        "requestPending": True,
+                        "joinPolicy": plan.join_policy,
                         "role": membership.role,
                     }
                 )
 
             if count >= plan.max_people:
                 raise Conflict("This plan is full", code="plan_full")
+
+            if plan.join_policy == JoinPolicy.APPROVAL:
+                if membership:
+                    membership.status = MemberStatus.PENDING
+                    membership.role = MemberRole.MEMBER
+                    membership.joined_at = timezone.now()
+                    membership.save(update_fields=["status", "role", "joined_at"])
+                else:
+                    PlanMember.objects.create(
+                        plan=plan,
+                        user=request.user,
+                        role=MemberRole.MEMBER,
+                        status=MemberStatus.PENDING,
+                    )
+                return Response(
+                    {
+                        "spotsLeft": max(0, plan.max_people - count),
+                        "status": plan.status,
+                        "alreadyMember": False,
+                        "requestPending": True,
+                        "joinPolicy": plan.join_policy,
+                        "role": MemberRole.MEMBER,
+                    }
+                )
 
             if membership:
                 membership.status = MemberStatus.JOINED
@@ -227,6 +271,9 @@ class PlanJoinView(APIView):
                 "spotsLeft": max(0, plan.max_people - count),
                 "status": plan.status,
                 "alreadyMember": False,
+                "requestPending": False,
+                "joinPolicy": plan.join_policy,
+                "role": MemberRole.MEMBER,
             }
         )
 
@@ -243,19 +290,91 @@ class PlanJoinView(APIView):
                     code="host_must_cancel",
                 )
 
-            membership = PlanMember.objects.filter(
-                plan=plan,
-                user=request.user,
-                status=MemberStatus.JOINED,
-            ).first()
+            membership = (
+                PlanMember.objects.filter(plan=plan, user=request.user)
+                .exclude(status__in=[MemberStatus.LEFT, MemberStatus.DECLINED])
+                .first()
+            )
             if membership is None:
                 return Response(status=status.HTTP_204_NO_CONTENT)
 
+            was_joined = membership.status == MemberStatus.JOINED
             membership.status = MemberStatus.LEFT
             membership.save(update_fields=["status"])
-            sync_plan_status(plan)
+            if was_joined:
+                sync_plan_status(plan)
 
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PlanRequestDecisionView(APIView):
+    """POST /api/plans/<id>/requests/<user_id>/ with approve or decline."""
+
+    def post(self, request, pk, user_id):
+        action = request.data.get("action")
+        if action not in {"approve", "decline"}:
+            raise ValidationError({"action": "action must be 'approve' or 'decline'."})
+
+        with transaction.atomic():
+            try:
+                plan = Plan.objects.select_for_update().get(pk=pk)
+            except Plan.DoesNotExist:
+                raise NotFound("Plan not found", code="plan_not_found")
+
+            if plan.host_id != request.user.id:
+                raise PermissionDenied(
+                    "Only the host can review join requests",
+                    code="not_plan_host",
+                )
+            if plan.status in (PlanStatus.CANCELLED, PlanStatus.COMPLETED) or has_finished(plan):
+                raise Conflict("This plan is no longer active", code="plan_not_active")
+
+            membership = (
+                PlanMember.objects.select_for_update()
+                .filter(
+                    plan=plan,
+                    user_id=user_id,
+                    status=MemberStatus.PENDING,
+                )
+                .first()
+            )
+            if membership is None:
+                raise NotFound("Join request not found", code="join_request_not_found")
+
+            if action == "decline":
+                membership.status = MemberStatus.DECLINED
+                membership.save(update_fields=["status"])
+                pending_count = plan.members.filter(status=MemberStatus.PENDING).count()
+                return Response(
+                    {
+                        "decision": "declined",
+                        "userId": str(user_id),
+                        "pendingCount": pending_count,
+                    }
+                )
+
+            count = plan.members.filter(status=MemberStatus.JOINED).count()
+            if count >= plan.max_people:
+                raise Conflict("This plan is full", code="plan_full")
+
+            membership.status = MemberStatus.JOINED
+            membership.role = MemberRole.MEMBER
+            membership.joined_at = timezone.now()
+            membership.save(update_fields=["status", "role", "joined_at"])
+            count = sync_plan_status(plan)
+
+        return Response(
+            {
+                "decision": "approved",
+                "userId": str(user_id),
+                "member": PlanMemberSerializer(membership).data,
+                "memberCount": count,
+                "spotsLeft": max(0, plan.max_people - count),
+                "pendingCount": plan.members.filter(
+                    status=MemberStatus.PENDING
+                ).count(),
+            }
+        )
 
 
 class MyPlansView(APIView):
@@ -263,13 +382,23 @@ class MyPlansView(APIView):
 
     def get(self, request):
         role = request.query_params.get("role", "going")
-        if role not in {"going", "hosting"}:
-            raise ValidationError({"role": "role must be 'going' or 'hosting'."})
+        if role not in {"going", "hosting", "requested"}:
+            raise ValidationError(
+                {"role": "role must be 'going', 'hosting', or 'requested'."}
+            )
 
         queryset = upcoming_queryset(request.user, request.user.location)
 
         if role == "hosting":
             queryset = queryset.filter(host=request.user)
+        elif role == "requested":
+            requested_plan_ids = PlanMember.objects.filter(
+                user=request.user,
+                status=MemberStatus.PENDING,
+            ).values("plan_id")
+            queryset = queryset.filter(pk__in=requested_plan_ids).exclude(
+                host=request.user
+            )
         else:
             joined_plan_ids = PlanMember.objects.filter(
                 user=request.user,

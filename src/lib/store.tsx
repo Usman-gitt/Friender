@@ -48,7 +48,12 @@ interface AppContextValue {
   updateProfile: (patch: UpdateProfileInput) => Promise<boolean>
   createPlan: (input: CreatePlanInput) => Promise<PlanDetail | null>
   joinPlan: (planId: string) => Promise<boolean>
-  leavePlan: (planId: string) => Promise<boolean>
+  leavePlan: (planId: string, wasRequest?: boolean) => Promise<boolean>
+  decideJoinRequest: (
+    planId: string,
+    userId: string,
+    action: 'approve' | 'decline',
+  ) => Promise<boolean>
   cancelPlan: (planId: string) => Promise<boolean>
 }
 
@@ -186,9 +191,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const joinPlan = useCallback(
     async (planId: string) => {
       try {
-        await api.joinPlan(planId)
+        const result = await api.joinPlan(planId)
         bumpPlans()
-        notify("You're in — see you there 🎉")
+        if (result.requestPending) {
+          notify('Join request sent — the host will review it')
+        } else {
+          notify("You're in — see you there 🎉")
+        }
         return true
       } catch (error) {
         notify(messageOf(error, 'Could not join'), 'error')
@@ -199,14 +208,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const leavePlan = useCallback(
-    async (planId: string) => {
+    async (planId: string, wasRequest = false) => {
       try {
         await api.leavePlan(planId)
         bumpPlans()
-        notify('You left the plan')
+        notify(wasRequest ? 'Join request cancelled' : 'You left the plan')
         return true
       } catch (error) {
         notify(messageOf(error, 'Could not leave'), 'error')
+        return false
+      }
+    },
+    [bumpPlans, notify],
+  )
+
+  const decideJoinRequest = useCallback(
+    async (planId: string, userId: string, action: 'approve' | 'decline') => {
+      try {
+        await api.decideJoinRequest(planId, userId, action)
+        bumpPlans()
+        notify(action === 'approve' ? 'Person accepted into the plan' : 'Join request declined')
+        return true
+      } catch (error) {
+        notify(messageOf(error, 'Could not update the join request'), 'error')
         return false
       }
     },
@@ -251,6 +275,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       createPlan,
       joinPlan,
       leavePlan,
+      decideJoinRequest,
       cancelPlan,
     }),
     [
@@ -267,6 +292,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       createPlan,
       joinPlan,
       leavePlan,
+      decideJoinRequest,
       cancelPlan,
     ],
   )

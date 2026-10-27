@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, MapPin, Users } from 'lucide-react'
+import { Check, Clock, MapPin, Users } from 'lucide-react'
 import clsx from 'clsx'
 import type { Plan } from '../lib/types'
 import { categoryById } from '../lib/categories'
@@ -15,12 +15,13 @@ export function PlanCard({ plan }: { plan: Plan }) {
 
   const category = categoryById(plan.categoryId)
   const fillPct = Math.min(100, Math.round((plan.memberCount / plan.maxPeople) * 100))
+  const waiting = plan.joined || plan.requestPending
 
   async function toggleJoin(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation()
-    if (busy) return
+    if (busy || plan.hosting) return
     setBusy(true)
-    if (plan.joined) await leavePlan(plan.id)
+    if (waiting) await leavePlan(plan.id, plan.requestPending)
     else await joinPlan(plan.id)
     setBusy(false)
   }
@@ -66,7 +67,7 @@ export function PlanCard({ plan }: { plan: Plan }) {
             </span>
             <span className="inline-flex items-center gap-1">
               <MapPin className="h-3 w-3" />
-              {formatDistance(plan.distanceM)}
+              {plan.city} · {formatDistance(plan.distanceM)}
             </span>
             <span className="inline-flex items-center gap-1">
               <Users className="h-3 w-3" />
@@ -99,29 +100,44 @@ export function PlanCard({ plan }: { plan: Plan }) {
         </div>
 
         {plan.hosting ? (
-          <span className="rounded-xl border border-success/20 bg-success/10 px-3 py-2 text-[11px] font-bold text-success">
-            You host
-          </span>
+          <div className="flex items-center gap-1.5">
+            {plan.pendingCount > 0 ? (
+              <span className="rounded-xl border border-brand/25 bg-brand/10 px-2.5 py-2 text-[10.5px] font-bold text-brand">
+                {plan.pendingCount} asked
+              </span>
+            ) : null}
+            <span className="rounded-xl border border-success/20 bg-success/10 px-3 py-2 text-[11px] font-bold text-success">
+              You host
+            </span>
+          </div>
         ) : (
           <button
             type="button"
             onClick={toggleJoin}
-            disabled={busy || (plan.isFull && !plan.joined)}
+            disabled={busy || (plan.isFull && !waiting)}
             className={clsx(
               'press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] font-bold disabled:opacity-50',
               plan.joined
                 ? 'border border-success/25 bg-success/10 text-success'
-                : plan.isFull
-                  ? 'border border-danger/20 bg-danger/5 text-danger'
-                  : 'bg-brand text-white shadow-[0_8px_22px_-12px_rgba(74,122,158,0.9)] hover:bg-brand-hover',
+                : plan.requestPending
+                  ? 'border border-brand/25 bg-brand/10 text-brand'
+                  : plan.isFull
+                    ? 'border border-danger/20 bg-danger/5 text-danger'
+                    : 'bg-brand text-white shadow-[0_8px_22px_-12px_rgba(74,122,158,0.9)] hover:bg-brand-hover',
             )}
           >
             {plan.joined ? (
               <>
                 <Check className="h-3.5 w-3.5" /> Joined
               </>
+            ) : plan.requestPending ? (
+              <>
+                <Clock className="h-3.5 w-3.5" /> Requested
+              </>
             ) : plan.isFull ? (
               'Full'
+            ) : plan.joinPolicy === 'approval' ? (
+              'Ask to join'
             ) : (
               'Join'
             )}

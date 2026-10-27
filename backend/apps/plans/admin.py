@@ -17,13 +17,15 @@ class PlanAdmin(admin.ModelAdmin):
         "title",
         "category",
         "host",
+        "city",
         "starts_at",
+        "join_policy",
         "status",
         "max_people",
         "is_demo",
     )
-    list_filter = ("status", "category", "is_demo")
-    search_fields = ("title", "host__handle", "place_label")
+    list_filter = ("status", "join_policy", "category", "is_demo")
+    search_fields = ("title", "host__handle", "place_label", "city", "country")
     date_hierarchy = "starts_at"
     autocomplete_fields = ("host",)
     inlines = (PlanMemberInline,)

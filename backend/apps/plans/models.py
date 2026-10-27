@@ -13,14 +13,21 @@ class PlanStatus(models.TextChoices):
     COMPLETED = "completed", "Completed"
 
 
+class JoinPolicy(models.TextChoices):
+    OPEN = "open", "Open to everyone"
+    APPROVAL = "approval", "Ask to join"
+
+
 class MemberRole(models.TextChoices):
     HOST = "host", "Host"
     MEMBER = "member", "Member"
 
 
 class MemberStatus(models.TextChoices):
+    PENDING = "pending", "Pending"
     JOINED = "joined", "Joined"
     WAITLISTED = "waitlisted", "Waitlisted"
+    DECLINED = "declined", "Declined"
     LEFT = "left", "Left"
 
 
@@ -42,6 +49,15 @@ class Plan(models.Model):
     description = models.CharField(max_length=240, blank=True, default="")
     location = gis_models.PointField(geography=True, srid=4326)
     place_label = models.CharField(max_length=60, default="Near you")
+    city = models.CharField(max_length=80, default="Warsaw")
+    country = models.CharField(max_length=80, default="Poland")
+    area_label = models.CharField(max_length=80, blank=True, default="")
+    address = models.CharField(max_length=160, blank=True, default="")
+    join_policy = models.CharField(
+        max_length=12,
+        choices=JoinPolicy.choices,
+        default=JoinPolicy.OPEN,
+    )
     starts_at = models.DateTimeField()
     duration_min = models.PositiveSmallIntegerField(default=120)
     max_people = models.PositiveSmallIntegerField(default=6)
@@ -70,6 +86,7 @@ class Plan(models.Model):
                 name="plans_category_idx",
                 condition=models.Q(status__in=["open", "full"]),
             ),
+            models.Index(fields=["city", "starts_at"], name="plans_city_idx"),
         ]
         constraints = [
             models.CheckConstraint(
@@ -83,6 +100,10 @@ class Plan(models.Model):
             models.CheckConstraint(
                 condition=models.Q(status__in=["open", "full", "cancelled", "completed"]),
                 name="plans_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(join_policy__in=["open", "approval"]),
+                name="plans_join_policy_valid",
             ),
         ]
 
@@ -126,6 +147,7 @@ class PlanMember(models.Model):
         ]
         indexes = [
             models.Index(fields=["user", "status"], name="plan_members_user_idx"),
+            models.Index(fields=["plan", "status"], name="plan_members_plan_idx"),
         ]
 
     def __str__(self) -> str:

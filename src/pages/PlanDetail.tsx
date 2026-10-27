@@ -1,8 +1,21 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarClock, Check, Clock, MapPin, Navigation } from 'lucide-react'
+import {
+  ArrowLeft,
+  CalendarClock,
+  Check,
+  Clock,
+  Loader2,
+  Lock,
+  MapPin,
+  Navigation,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from '../components/Avatar'
+import { PlanLocationMap } from '../components/LocationMap'
 import { Button, IconButton, Pill } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { ApiError, api } from '../lib/api'
@@ -11,15 +24,35 @@ import { formatDistance, formatDuration, formatPlanTime, formatRelative } from '
 import { useApp } from '../lib/store'
 import type { PlanDetail as PlanDetailData } from '../lib/types'
 
+/** Compact "how long ago" label for host join requests. */
+function askedAgo(iso: string): string {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
+  if (!Number.isFinite(mins) || mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min ago`
+  const hours = Math.round(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.round(hours / 24)
+  return `${days}d ago`
+}
+
 export function PlanDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { me, plansVersion, joinPlan, leavePlan, cancelPlan, notify } = useApp()
+  const {
+    me,
+    plansVersion,
+    joinPlan,
+    leavePlan,
+    decideJoinRequest,
+    cancelPlan,
+    notify,
+  } = useApp()
 
   const [plan, setPlan] = useState<PlanDetailData | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [requestBusy, setRequestBusy] = useState<string | null>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
 
   useEffect(() => {
@@ -84,6 +117,10 @@ export function PlanDetail() {
 
   const category = categoryById(plan.categoryId)
   const fillPct = Math.min(100, Math.round((plan.memberCount / plan.maxPeople) * 100))
+  const exact = plan.locationLevel === 'exact'
+  const approximate = plan.locationLevel === 'approximate'
+  const cityLine = [plan.city, plan.country].filter(Boolean).join(', ')
+  const canSeeMap = exact || approximate
 
   async function handleJoin() {
     if (!plan || busy) return
@@ -95,7 +132,7 @@ export function PlanDetail() {
   async function handleLeave() {
     if (!plan || busy) return
     setBusy(true)
-    await leavePlan(plan.id)
+    await leavePlan(plan.id, plan.requestPending)
     setBusy(false)
   }
 
@@ -107,10 +144,23 @@ export function PlanDetail() {
     if (ok) navigate('/plans')
   }
 
+  async function handleDecision(userId: string, action: 'approve' | 'decline') {
+    if (!plan || requestBusy) return
+    setRequestBusy(userId)
+    await decideJoinRequest(plan.id, userId, action)
+    setRequestBusy(null)
+  }
+
+  const whereLabel = exact ? plan.placeLabel || cityLine : approximate ? plan.areaLabel || cityLine : cityLine
+
   const info = [
     { icon: CalendarClock, label: 'Starts', value: formatPlanTime(plan.startsAt) },
     { icon: Clock, label: 'Duration', value: formatDuration(plan.durationMin) },
-    { icon: MapPin, label: 'Meeting spot', value: plan.placeLabel },
+    {
+      icon: MapPin,
+      label: exact ? 'Meeting spot' : approximate ? 'Approx. area' : 'City',
+      value: whereLabel,
+    },
     { icon: Navigation, label: 'From you', value: formatDistance(plan.distanceM) },
   ]
 
@@ -120,7 +170,14 @@ export function PlanDetail() {
         <IconButton label="Back" onClick={() => navigate(-1)}>
           <ArrowLeft className="h-4 w-4" />
         </IconButton>
-        <Pill>{formatRelative(plan.startsAt)}</Pill>
+        <div className="flex items-center gap-2">
+          {plan.requestPending ? (
+            <Pill>
+              <Clock className="h-3 w-3" /> request sent
+            </Pill>
+          ) : null}
+          <Pill>{formatRelative(plan.startsAt)}</Pill>
+        </div>
       </header>
 
       <section className="card mt-4 overflow-hidden">
@@ -189,6 +246,81 @@ export function PlanDetail() {
         </div>
       </section>
 
+      <section className="card mt-4 overflow-hidden">
+        <div className="flex items-center justify-between gap-3 p-5 pb-3">
+          <div>
+            <h2 className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
+              {exact ? 'Exact meeting point' : approximate ? 'Approximate area' : 'Location'}
+            </h2>
+            <p className="mt-1 text-[13.5px] font-bold text-ink">{cityLine}</p>
+          </div>
+          <span
+            className={clsx(
+              'shrink-0 rounded-full border px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-wider',
+              exact
+                ? 'border-brand/25 bg-brand/10 text-brand'
+                : 'border-line bg-badge text-muted',
+            )}
+          >
+            {exact ? 'private to you' : approximate ? 'approximate' : 'city only'}
+          </span>
+        </div>
+
+        {canSeeMap && plan.lat !== null && plan.lng !== null ? (
+          <div className="px-5 pb-3">
+            <PlanLocationMap
+              point={{ lat: plan.lat, lng: plan.lng }}
+              level={exact ? 'exact' : 'approximate'}
+            />
+          </div>
+        ) : null}
+
+        <div className="space-y-2 px-5 pb-5">
+          {exact ? (
+            <>
+              {plan.placeLabel ? (
+                <p className="flex items-start gap-2 text-[12px] font-semibold leading-relaxed text-ink">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+                  {plan.placeLabel}
+                </p>
+              ) : null}
+              {plan.address ? (
+                <p className="text-[11.5px] leading-relaxed text-muted">{plan.address}</p>
+              ) : null}
+              <p className="flex items-start gap-2 text-[11px] leading-relaxed text-muted">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+                Only you can see this exact point. Accepted members see a nearby approximate
+                area instead.
+              </p>
+            </>
+          ) : approximate ? (
+            <>
+              <p className="flex items-start gap-2 text-[12px] font-semibold leading-relaxed text-ink">
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+                Around {plan.areaLabel || plan.city}
+              </p>
+              <p className="text-[11px] leading-relaxed text-muted">
+                The pin is approximate. {plan.host.displayName} keeps the exact meeting point
+                private and will share it with the group.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-muted">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+                {plan.joinPolicy === 'approval'
+                  ? 'Ask to join. After the host accepts you, you will see the approximate area.'
+                  : 'Join this plan to see the approximate area.'}{' '}
+                The exact meeting point stays private.
+              </p>
+              <p className="text-[11px] text-muted">
+                Full address is hidden until {plan.host.displayName} accepts you.
+              </p>
+            </>
+          )}
+        </div>
+      </section>
+
       {plan.description ? (
         <section className="card mt-4 p-5">
           <h2 className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
@@ -241,6 +373,75 @@ export function PlanDetail() {
         </ul>
       </section>
 
+      {plan.hosting && plan.joinPolicy === 'approval' ? (
+        <section className="card mt-4 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
+              <UserCheck className="h-3.5 w-3.5 text-brand" />
+              People asked to join
+            </h2>
+            <span className="text-[11px] font-semibold text-muted">
+              {plan.pendingCount} waiting
+            </span>
+          </div>
+
+          {plan.joinRequests.length === 0 ? (
+            <p className="mt-3 flex items-start gap-2 rounded-xl border border-line bg-input p-3 text-[11.5px] leading-relaxed text-muted">
+              <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+              Nobody has asked yet. Requests show up here so you can accept or decline them
+              before anyone sees the area.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {plan.joinRequests.map((request) => (
+                <li
+                  key={request.id}
+                  className="rounded-xl border border-line bg-input p-3"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Avatar user={request} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[12.5px] font-semibold text-ink">
+                        {request.displayName}
+                      </p>
+                      <p className="text-[10.5px] text-muted">
+                        @{request.handle}
+                        {request.joinedAt ? ` · asked ${askedAgo(request.joinedAt)}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-2.5 flex gap-2">
+                    <Button
+                      size="sm"
+                      full
+                      onClick={() => handleDecision(request.id, 'approve')}
+                      disabled={requestBusy !== null || plan.isFull}
+                    >
+                      {requestBusy === request.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <>
+                          <Check className="h-3.5 w-3.5" /> Accept
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      full
+                      onClick={() => handleDecision(request.id, 'decline')}
+                      disabled={requestBusy !== null}
+                    >
+                      <X className="h-3.5 w-3.5" /> Decline
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
       <div className="mt-5">
         {plan.hosting ? (
           confirmCancel ? (
@@ -261,6 +462,10 @@ export function PlanDetail() {
           <Button variant="secondary" full size="lg" onClick={handleLeave} disabled={busy}>
             <Check className="h-4 w-4 text-success" /> You’re going — tap to leave
           </Button>
+        ) : plan.requestPending ? (
+          <Button variant="secondary" full size="lg" onClick={handleLeave} disabled={busy}>
+            <Clock className="h-4 w-4 text-brand" /> Request sent — tap to cancel
+          </Button>
         ) : (
           <Button
             full
@@ -271,9 +476,18 @@ export function PlanDetail() {
           >
             {plan.isFull
               ? 'Group is full'
-              : `Join · ${plan.spotsLeft} spot${plan.spotsLeft === 1 ? '' : 's'} left`}
+              : plan.joinPolicy === 'approval'
+                ? `Ask to join · ${plan.spotsLeft} spot${plan.spotsLeft === 1 ? '' : 's'} left`
+                : `Join · ${plan.spotsLeft} spot${plan.spotsLeft === 1 ? '' : 's'} left`}
           </Button>
         )}
+        {!plan.hosting && !plan.joined ? (
+          <p className="mt-2 text-center text-[11px] text-disabled">
+            {plan.joinPolicy === 'approval'
+              ? 'The host reviews each request before sharing the approximate area.'
+              : 'Joining shows you the approximate area — never the exact pin.'}
+          </p>
+        ) : null}
       </div>
     </div>
   )

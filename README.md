@@ -18,6 +18,15 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **Real accounts** — registration, JWT sign-in, token refresh, and sign-out.
 - **Nearby discovery** — plans are filtered by distance from Warsaw or your GPS
   position, with a configurable discovery radius.
+- **Map-picked meeting points** — hosts must drop a pin when creating a plan.
+  Reverse geocoding turns GPS coordinates into an estimated address instead of
+  showing raw latitude/longitude.
+- **Location privacy** — public viewers only see city and country. Accepted
+  members see a neighbourhood name and an approximate pin (140–260 m offset);
+  the exact point and address stay host-only.
+- **Join controls** — hosts choose *Open to everyone* or *Ask to join*. Pending
+  applications appear under the hosted plan as “People asked to join”, with
+  accept and decline actions.
 - **Plans** — create, browse, join, leave, and cancel plans. Hosts can manage
   their own plans and capacity is enforced transactionally.
 - **Group chat** — real-time plan chat over Django Channels and WebSockets.
@@ -37,14 +46,15 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 | Real-time messaging | Django Channels, Daphne, Redis |
 | Database | PostgreSQL 16 + PostGIS |
 | Background jobs | Celery + Redis |
-| Maps | Leaflet / React-Leaflet (planned) |
+| Maps | Leaflet / React-Leaflet + OpenStreetMap tiles |
+| Geocoding | Nominatim reverse geocoding (cached, throttled) |
 
 ## Project structure
 
 ```text
 src/                        React app (Vite)
-  components/               AppShell, PlanCard, Avatar, Logo, Toast, UI primitives
-  lib/                      types, JWT API client, app store, geo helpers
+  components/               AppShell, PlanCard, LocationMap, Avatar, Logo, Toast, UI primitives
+  lib/                      types, JWT API client, app store, geo + geocode helpers
   pages/                    Auth, Discover, CreatePlan, MyPlans, PlanDetail, Profile
 backend/                    Django project
   friender/                 settings, ASGI, Celery, URL root
@@ -179,8 +189,9 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `GET` | `/api/plans/nearby/` | Distance-limited plan feed |
 | `POST` | `/api/plans/` | Create a plan |
 | `GET/DELETE` | `/api/plans/{id}/` | Plan detail / host cancels |
-| `POST/DELETE` | `/api/plans/{id}/join/` | Join or leave a plan |
-| `GET` | `/api/me/plans/?role=going\|hosting` | Plans for the current user |
+| `POST/DELETE` | `/api/plans/{id}/join/` | Join, ask to join, leave or cancel a request |
+| `POST` | `/api/plans/{id}/requests/{user_id}/` | Host approves or declines an applicant |
+| `GET` | `/api/me/plans/?role=going\|requested\|hosting` | Plans for the current user |
 | `GET/POST` | `/api/plans/{id}/messages/` | Chat history / fallback send |
 | `WS` | `/ws/plans/{id}/?token=<access>` | Real-time plan chat |
 
@@ -201,8 +212,8 @@ examples.
 ```text
 users (custom account + PostGIS point + discovery radius)
   └─ user_interests
-plans (host, category, location, time, capacity, status)
-  ├─ plan_members (host/member, join state)
+plans (host, category, exact point, city/country, join policy, time, capacity, status)
+  ├─ plan_members (host/member, pending/joined/declined state)
   └─ plan_messages (group chat)
 categories (fixed catalogue seeded by a data migration)
 ```
@@ -221,6 +232,13 @@ or when the refresh token becomes invalid.
 - A host counts as a member of their own plan.
 - Capacity is checked inside a row-locked transaction, so the last spot cannot be
   oversold.
+- The exact meeting point never leaves the server for anyone but the host.
+  Accepted members receive a deterministic point 140–260 m away and the
+  neighbourhood name; public viewers and pending applicants receive `lat`/`lng`
+  as `null` and only `city`/`country`.
+- Map tiles and reverse geocoding use OpenStreetMap/Nominatim, so those screens
+  need an internet connection. Address lookups are cached for about 10 m and
+  throttled to roughly one request per second.
 - A host may have at most three open plans.
 - Celery beat marks finished plans as `completed` every five minutes.
 

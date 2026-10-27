@@ -7,13 +7,14 @@ import { api } from '../lib/api'
 import { useApp } from '../lib/store'
 import type { Plan } from '../lib/types'
 
-type Tab = 'going' | 'hosting'
+type Tab = 'going' | 'requested' | 'hosting'
 
 export function MyPlans() {
   const { me, plansVersion, notify } = useApp()
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('going')
   const [going, setGoing] = useState<Plan[]>([])
+  const [requested, setRequested] = useState<Plan[]>([])
   const [hosting, setHosting] = useState<Plan[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -21,16 +22,18 @@ export function MyPlans() {
     if (!me) return
     let alive = true
 
-    Promise.all([api.myPlans('going'), api.myPlans('hosting')])
-      .then(([goingPlans, hostingPlans]) => {
+    Promise.all([api.myPlans('going'), api.myPlans('requested'), api.myPlans('hosting')])
+      .then(([goingPlans, requestedPlans, hostingPlans]) => {
         if (!alive) return
         setGoing(goingPlans)
+        setRequested(requestedPlans)
         setHosting(hostingPlans)
         setLoading(false)
       })
       .catch((error: unknown) => {
         if (!alive) return
         setGoing([])
+        setRequested([])
         setHosting([])
         setLoading(false)
         notify(error instanceof Error ? error.message : 'Could not load your plans', 'error')
@@ -43,16 +46,18 @@ export function MyPlans() {
 
   if (!me) return null
 
-  const plans = tab === 'going' ? going : hosting
+  const plans = tab === 'going' ? going : tab === 'requested' ? requested : hosting
+  const pendingTotal = requested.length
 
   return (
     <div>
-      <PageHeader title="Your plans" subtitle="Everything you joined or hosted." />
+      <PageHeader title="Your plans" subtitle="Everything you joined, asked for, or hosted." />
 
       <div className="mt-5 inline-flex gap-1 rounded-xl border border-line bg-input p-1">
         {(
           [
             { id: 'going' as const, label: 'Going', count: going.length },
+            { id: 'requested' as const, label: 'Requested', count: pendingTotal },
             { id: 'hosting' as const, label: 'Hosting', count: hosting.length },
           ]
         ).map((item) => (
@@ -107,6 +112,14 @@ export function MyPlans() {
             title="You haven’t joined anything"
             description="Plans posted by people nearby will appear here once you join them."
             actionLabel="Browse nearby plans"
+            onAction={() => navigate('/')}
+          />
+        ) : tab === 'requested' ? (
+          <EmptyState
+            emoji="⏳"
+            title="No pending requests"
+            description="When a host needs to approve joins, your requests wait here until they answer."
+            actionLabel="Find plans to ask for"
             onAction={() => navigate('/')}
           />
         ) : (

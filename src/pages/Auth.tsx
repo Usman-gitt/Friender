@@ -7,6 +7,7 @@ import { Button, Field, inputClass } from '../components/ui'
 import { AVATAR_COLORS, AVATAR_EMOJI, CATEGORIES, RADIUS_OPTIONS } from '../lib/categories'
 import { formatDistance } from '../lib/format'
 import { DEMO_CENTER } from '../lib/geo'
+import { reverseGeocode } from '../lib/geocode'
 import { useApp } from '../lib/store'
 import type { CategoryId, Point } from '../lib/types'
 
@@ -66,6 +67,7 @@ export function Auth() {
   const [radius, setRadius] = useState(5000)
   const [coords, setCoords] = useState<Point>(DEMO_CENTER)
   const [locationLabel, setLocationLabel] = useState('Warsaw, Poland')
+  const [estimatedAddress, setEstimatedAddress] = useState('')
   const [interests, setInterests] = useState<CategoryId[]>([])
   const [locating, setLocating] = useState(false)
   const [registerError, setRegisterError] = useState<string | null>(null)
@@ -98,14 +100,25 @@ export function Auth() {
     }
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setCoords({
+      async (position) => {
+        const point = {
           lat: position.coords.latitude,
           lng: position.coords.longitude,
-        })
-        setLocationLabel('Your area')
-        setLocating(false)
-        notify('Location added')
+        }
+        try {
+          const estimate = await reverseGeocode(point)
+          setCoords(point)
+          setEstimatedAddress(estimate.address)
+          setLocationLabel(`${estimate.city}, ${estimate.country}`)
+          notify(`Estimated location: ${estimate.address}`)
+        } catch (error) {
+          notify(
+            error instanceof Error ? error.message : 'Could not estimate your address',
+            'error',
+          )
+        } finally {
+          setLocating(false)
+        }
       },
       () => {
         setLocating(false)
@@ -460,6 +473,11 @@ export function Auth() {
                         <MapPin className="h-3 w-3 text-brand" />
                         {locationLabel} · {formatDistance(radius)}
                       </p>
+                      {estimatedAddress ? (
+                        <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-disabled">
+                          Estimated: {estimatedAddress}
+                        </p>
+                      ) : null}
                     </div>
                     <Button
                       variant="secondary"

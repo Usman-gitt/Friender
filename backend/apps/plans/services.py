@@ -28,6 +28,11 @@ def annotate_for_viewer(queryset, viewer, origin: Point | None = None):
         user=viewer,
         status=MemberStatus.JOINED,
     )
+    pending_membership = PlanMember.objects.filter(
+        plan=OuterRef("pk"),
+        user=viewer,
+        status=MemberStatus.PENDING,
+    )
     queryset = queryset.annotate(
         ends_at=ExpressionWrapper(
             F("starts_at") + F("duration_min") * timedelta(minutes=1),
@@ -38,7 +43,13 @@ def annotate_for_viewer(queryset, viewer, origin: Point | None = None):
             filter=Q(members__status=MemberStatus.JOINED),
             distinct=True,
         ),
+        pending_count=Count(
+            "members",
+            filter=Q(members__status=MemberStatus.PENDING),
+            distinct=True,
+        ),
         joined=Exists(membership),
+        request_pending=Exists(pending_membership),
         hosting=Case(
             When(host=viewer, then=Value(True)),
             default=Value(False),

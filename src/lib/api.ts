@@ -1,5 +1,6 @@
 import type {
   CreatePlanInput,
+  JoinPlanResult,
   Plan,
   PlanDetail,
   RegisterInput,
@@ -272,7 +273,7 @@ export const api = {
     return data.plans
   },
 
-  async myPlans(role: 'going' | 'hosting'): Promise<Plan[]> {
+  async myPlans(role: 'going' | 'hosting' | 'requested'): Promise<Plan[]> {
     const data = await request<{ plans: Plan[] }>(`/me/plans/?role=${role}`)
     return data.plans
   },
@@ -285,12 +286,23 @@ export const api = {
     return request<PlanDetail>('/plans/', { method: 'POST', body: input })
   },
 
-  joinPlan(id: string): Promise<{ spotsLeft: number; alreadyMember: boolean }> {
-    return request(`/plans/${id}/join/`, { method: 'POST' })
+  joinPlan(id: string): Promise<JoinPlanResult> {
+    return request<JoinPlanResult>(`/plans/${id}/join/`, { method: 'POST' })
   },
 
   leavePlan(id: string): Promise<void> {
     return request<void>(`/plans/${id}/join/`, { method: 'DELETE' })
+  },
+
+  decideJoinRequest(
+    id: string,
+    userId: string,
+    action: 'approve' | 'decline',
+  ): Promise<{ decision: 'approved' | 'declined'; pendingCount: number }> {
+    return request(`/plans/${id}/requests/${userId}/`, {
+      method: 'POST',
+      body: { action },
+    })
   },
 
   cancelPlan(id: string): Promise<void> {

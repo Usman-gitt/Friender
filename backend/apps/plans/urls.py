@@ -6,6 +6,7 @@ from .views import (
     PlanDetailView,
     PlanJoinView,
     PlanListCreateView,
+    PlanRequestDecisionView,
 )
 
 urlpatterns = [
@@ -13,5 +14,10 @@ urlpatterns = [
     path("plans/", PlanListCreateView.as_view(), name="plan-list-create"),
     path("plans/<uuid:pk>/", PlanDetailView.as_view(), name="plan-detail"),
     path("plans/<uuid:pk>/join/", PlanJoinView.as_view(), name="plan-join"),
+    path(
+        "plans/<uuid:pk>/requests/<uuid:user_id>/",
+        PlanRequestDecisionView.as_view(),
+        name="plan-request-decision",
+    ),
     path("me/plans/", MyPlansView.as_view(), name="my-plans"),
 ]

@@ -1,3 +1,5 @@
+import math
+
 from django.contrib.gis.geos import Point
 from django.utils import timezone
 from rest_framework import serializers
@@ -5,13 +7,31 @@ from rest_framework import serializers
 from apps.accounts.serializers import UserSummarySerializer
 from apps.catalog.models import Category
 
-from .models import MemberStatus, Plan, PlanMember
+from .models import JoinPolicy, MemberStatus, Plan, PlanMember
+
+
+def approximate_point(plan: Plan) -> Point:
+    """A stable point 140-260 m from the exact spot, for accepted members."""
+    seed = plan.pk.int
+    angle = math.radians(seed % 360)
+    distance_m = 140 + ((seed >> 8) % 121)
+    lat = plan.location.y + (distance_m * math.cos(angle)) / 111_320
+    lng = plan.location.x + (distance_m * math.sin(angle)) / (
+        111_320 * max(0.2, math.cos(math.radians(plan.location.y)))
+    )
+    return Point(round(lng, 6), round(lat, 6), srid=4326)
 
 
 class PlanCardSerializer(serializers.ModelSerializer):
     hostId = serializers.UUIDField(source="host_id", read_only=True)
     categoryId = serializers.CharField(source="category_id", read_only=True)
-    placeLabel = serializers.CharField(source="place_label", read_only=True)
+    placeLabel = serializers.SerializerMethodField()
+    address = serializers.SerializerMethodField()
+    areaLabel = serializers.SerializerMethodField()
+    city = serializers.CharField(read_only=True)
+    country = serializers.CharField(read_only=True)
+    joinPolicy = serializers.CharField(source="join_policy", read_only=True)
+    locationLevel = serializers.SerializerMethodField()
     lat = serializers.SerializerMethodField()
     lng = serializers.SerializerMethodField()
     distanceM = serializers.SerializerMethodField()
@@ -19,11 +39,13 @@ class PlanCardSerializer(serializers.ModelSerializer):
     durationMin = serializers.IntegerField(source="duration_min", read_only=True)
     maxPeople = serializers.IntegerField(source="max_people", read_only=True)
     memberCount = serializers.SerializerMethodField()
+    pendingCount = serializers.SerializerMethodField()
     spotsLeft = serializers.SerializerMethodField()
     isFull = serializers.SerializerMethodField()
     isDemo = serializers.BooleanField(source="is_demo", read_only=True)
     joined = serializers.BooleanField(read_only=True)
     hosting = serializers.BooleanField(read_only=True)
+    requestPending = serializers.SerializerMethodField()
     host = UserSummarySerializer(read_only=True)
     membersPreview = serializers.SerializerMethodField()
 
@@ -35,7 +57,13 @@ class PlanCardSerializer(serializers.ModelSerializer):
             "title",
             "description",
             "categoryId",
+            "city",
+            "country",
             "placeLabel",
+            "address",
+            "areaLabel",
+            "joinPolicy",
+            "locationLevel",
             "lat",
             "lng",
             "distanceM",
@@ -43,28 +71,64 @@ class PlanCardSerializer(serializers.ModelSerializer):
             "durationMin",
             "maxPeople",
             "memberCount",
+            "pendingCount",
             "spotsLeft",
             "isFull",
             "status",
             "isDemo",
             "joined",
             "hosting",
+            "requestPending",
             "host",
             "membersPreview",
         )
         read_only_fields = fields
 
+    def _is_host(self, obj: Plan) -> bool:
+        viewer = self.context.get("viewer")
+        return bool(viewer and obj.host_id == viewer.id)
+
+    def _has_joined(self, obj: Plan) -> bool:
+        return bool(getattr(obj, "joined", False))
+
+    def get_placeLabel(self, obj: Plan):
+        return obj.place_label if self._is_host(obj) else ""
+
+    def get_address(self, obj: Plan):
+        return obj.address if self._is_host(obj) else ""
+
+    def get_areaLabel(self, obj: Plan):
+        return obj.area_label if self._is_host(obj) or self._has_joined(obj) else ""
+
+    def get_locationLevel(self, obj: Plan):
+        if self._is_host(obj):
+            return "exact"
+        if self._has_joined(obj):
+            return "approximate"
+        return "city"
+
     def get_lat(self, obj: Plan):
-        return obj.location.y
+        if self._is_host(obj):
+            return obj.location.y
+        if self._has_joined(obj):
+            return approximate_point(obj).y
+        return None
 
     def get_lng(self, obj: Plan):
-        return obj.location.x
+        if self._is_host(obj):
+            return obj.location.x
+        if self._has_joined(obj):
+            return approximate_point(obj).x
+        return None
 
     def get_distanceM(self, obj: Plan):
         distance = getattr(obj, "distance", None)
         if distance is None:
             return 0.0
-        return round(distance.m, 1)
+        if self._is_host(obj):
+            return round(distance.m, 1)
+        # Rounded so the exact location cannot be triangulated from the feed.
+        return float(round(distance.m / 100) * 100)
 
     def _count(self, obj: Plan) -> int:
         annotated = getattr(obj, "member_count", None)
@@ -75,11 +139,31 @@ class PlanCardSerializer(serializers.ModelSerializer):
     def get_memberCount(self, obj: Plan) -> int:
         return self._count(obj)
 
+    def get_pendingCount(self, obj: Plan) -> int:
+        if not self._is_host(obj):
+            return 0
+        annotated = getattr(obj, "pending_count", None)
+        if annotated is not None:
+            return annotated
+        return obj.members.filter(status=MemberStatus.PENDING).count()
+
     def get_spotsLeft(self, obj: Plan) -> int:
         return max(0, obj.max_people - self._count(obj))
 
     def get_isFull(self, obj: Plan) -> bool:
         return self._count(obj) >= obj.max_people
+
+    def get_requestPending(self, obj: Plan) -> bool:
+        annotated = getattr(obj, "request_pending", None)
+        if annotated is not None:
+            return bool(annotated)
+        viewer = self.context.get("viewer")
+        if viewer is None:
+            return False
+        return obj.members.filter(
+            user=viewer,
+            status=MemberStatus.PENDING,
+        ).exists()
 
     def get_membersPreview(self, obj: Plan):
         """A few avatars for the plan card, joined first."""
@@ -94,9 +178,10 @@ class PlanCardSerializer(serializers.ModelSerializer):
 
 class PlanDetailSerializer(PlanCardSerializer):
     members = serializers.SerializerMethodField()
+    joinRequests = serializers.SerializerMethodField()
 
     class Meta(PlanCardSerializer.Meta):
-        fields = PlanCardSerializer.Meta.fields + ("members",)
+        fields = PlanCardSerializer.Meta.fields + ("members", "joinRequests")
 
     def get_members(self, obj: Plan):
         rows = [
@@ -112,6 +197,17 @@ class PlanDetailSerializer(PlanCardSerializer):
             }
             for row in rows
         ]
+
+    def get_joinRequests(self, obj: Plan):
+        if not self._is_host(obj):
+            return []
+        rows = [
+            member
+            for member in obj.members.all()
+            if member.status == MemberStatus.PENDING
+        ]
+        rows.sort(key=lambda row: row.joined_at)
+        return PlanMemberSerializer(rows, many=True).data
 
 
 class PlanCreateSerializer(serializers.Serializer):
@@ -132,7 +228,27 @@ class PlanCreateSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
         max_length=60,
-        default="Near you",
+        default="",
+    )
+    city = serializers.CharField(max_length=80)
+    country = serializers.CharField(max_length=80)
+    areaLabel = serializers.CharField(
+        source="area_label",
+        required=False,
+        allow_blank=True,
+        max_length=80,
+        default="",
+    )
+    address = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=160,
+        default="",
+    )
+    joinPolicy = serializers.ChoiceField(
+        source="join_policy",
+        choices=JoinPolicy.choices,
+        default=JoinPolicy.OPEN,
     )
     lat = serializers.FloatField(min_value=-90, max_value=90)
     lng = serializers.FloatField(min_value=-180, max_value=180)
@@ -161,9 +277,27 @@ class PlanCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError("Title must be at least 3 characters.")
         return value
 
+    def validate_city(self, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Select a city on the map.")
+        return value
+
+    def validate_country(self, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Select a country on the map.")
+        return value
+
     def create(self, validated_data):
         lat = validated_data.pop("lat")
         lng = validated_data.pop("lng")
+        if not validated_data.get("place_label"):
+            validated_data["place_label"] = (
+                validated_data.get("area_label")
+                or validated_data.get("city")
+                or "Meeting point"
+            )
         request = self.context["request"]
         return Plan.objects.create(
             host=request.user,
@@ -173,7 +307,7 @@ class PlanCreateSerializer(serializers.Serializer):
 
 
 class PlanMemberSerializer(serializers.ModelSerializer):
-    userId = serializers.UUIDField(source="user_id", read_only=True)
+    id = serializers.UUIDField(source="user_id", read_only=True)
     displayName = serializers.CharField(source="user.display_name", read_only=True)
     handle = serializers.CharField(source="user.handle", read_only=True)
     avatarEmoji = serializers.CharField(source="user.avatar_emoji", read_only=True)
@@ -183,7 +317,7 @@ class PlanMemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = PlanMember
         fields = (
-            "userId",
+            "id",
             "handle",
             "displayName",
             "avatarEmoji",

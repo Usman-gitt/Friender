@@ -52,9 +52,14 @@ export interface User extends UserSummary {
 
 export interface PlanMember extends UserSummary {
   role: 'host' | 'member'
+  status?: 'pending' | 'joined' | 'waitlisted' | 'declined' | 'left'
+  /** Present on host-only join requests. */
+  joinedAt?: string
 }
 
 export type PlanStatus = 'open' | 'full' | 'cancelled' | 'completed'
+export type JoinPolicy = 'open' | 'approval'
+export type LocationLevel = 'exact' | 'approximate' | 'city'
 
 /** Plan card returned by /api/plans/nearby/ and /api/me/plans/. */
 export interface Plan {
@@ -63,20 +68,33 @@ export interface Plan {
   title: string
   description: string
   categoryId: CategoryId
+  city: string
+  country: string
+  /** Exact meeting-point name, only for the host. */
   placeLabel: string
-  lat: number
-  lng: number
+  /** Exact street address, only for the host. */
+  address: string
+  /** Neighbourhood/area, for the host and accepted members. */
+  areaLabel: string
+  joinPolicy: JoinPolicy
+  locationLevel: LocationLevel
+  /** Exact for the host, approximate for accepted members, null otherwise. */
+  lat: number | null
+  lng: number | null
   distanceM: number
   startsAt: string
   durationMin: number
   maxPeople: number
   memberCount: number
+  /** Pending join requests. Only populated for the host. */
+  pendingCount: number
   spotsLeft: number
   isFull: boolean
   status: PlanStatus
   isDemo: boolean
   joined: boolean
   hosting: boolean
+  requestPending: boolean
   host: UserSummary
   membersPreview: UserSummary[]
 }
@@ -84,6 +102,7 @@ export interface Plan {
 /** Plan detail returned by /api/plans/{id}/ and /api/plans/ (create). */
 export interface PlanDetail extends Plan {
   members: PlanMember[]
+  joinRequests: PlanMember[]
 }
 
 export interface CreatePlanInput {
@@ -91,12 +110,27 @@ export interface CreatePlanInput {
   description: string
   categoryId: CategoryId
   placeLabel: string
+  city: string
+  country: string
+  areaLabel: string
+  address: string
+  joinPolicy: JoinPolicy
   lat: number
   lng: number
   startsAt: string
   durationMin: number
   maxPeople: number
 }
+
+export interface JoinPlanResult {
+  spotsLeft: number
+  status: PlanStatus
+  alreadyMember: boolean
+  requestPending: boolean
+  joinPolicy: JoinPolicy
+  role?: 'host' | 'member'
+}
+
 
 export interface RegisterInput {
   email: string
