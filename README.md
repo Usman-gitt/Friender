@@ -225,7 +225,10 @@ Files in `db/` are kept as reference from the original SQL prototype.
 
 The frontend talks to Django through `src/lib/api.ts`. Access and refresh tokens
 are stored in `localStorage`, refreshed automatically, and cleared on sign-out
-or when the refresh token becomes invalid.
+or when the refresh token becomes invalid. Since `localStorage` is shared by
+every tab in the browser, signing in or out in one tab makes the other open tabs
+adopt the same account, so the visible name always matches the requests being
+sent.
 
 - Access tokens last 60 minutes.
 - Refresh tokens last 14 days and rotate on refresh.

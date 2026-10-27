@@ -59,8 +59,16 @@ export function AppShell() {
               <span className="hidden sm:inline">New plan</span>
             </Link>
             {me ? (
-              <Link to="/profile" aria-label="Your profile" className="press">
+              <Link
+                to="/profile"
+                aria-label="Your profile"
+                title={`@${me.handle}`}
+                className="press flex items-center gap-2"
+              >
                 <Avatar user={me} size="sm" className="ring-2 ring-line" />
+                <span className="hidden max-w-[120px] truncate text-[11.5px] font-semibold text-ink md:block">
+                  {me.displayName}
+                </span>
               </Link>
             ) : null}
             <button

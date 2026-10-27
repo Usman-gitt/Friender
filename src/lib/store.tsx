@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { SESSION_EXPIRED_EVENT, api } from './api'
+import { SESSION_EXPIRED_EVENT, SESSION_STORAGE_KEYS, api, hasSession } from './api'
 import { DEMO_CENTER } from './geo'
 import type {
   CreatePlanInput,
@@ -69,6 +69,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null)
   const [plansVersion, setPlansVersion] = useState(0)
   const toastId = useRef(0)
+  const meIdRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    meIdRef.current = me?.id ?? null
+  }, [me])
 
   const notify = useCallback((message: string, tone: ToastTone = 'ok') => {
     toastId.current += 1
@@ -111,6 +116,58 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired)
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired)
+  }, [bumpPlans, notify])
+
+  /**
+   * Tokens live in localStorage, which every tab of the same browser shares.
+   * When another tab signs in or out, adopt the account that now owns those
+   * tokens. Otherwise a tab could keep showing account B while sending account
+   * A's requests, making A's hosted plans look like B's.
+   */
+  useEffect(() => {
+    let syncTimer: number | null = null
+
+    function syncFromStorage() {
+      if (syncTimer !== null) window.clearTimeout(syncTimer)
+      syncTimer = window.setTimeout(() => {
+        syncTimer = null
+        const previousId = meIdRef.current
+        api
+          .restoreSession()
+          .then((user) => {
+            if (!user && hasSession()) {
+              // The tokens are still there, so this was a network hiccup.
+              // Keep the current screen instead of faking a sign-out.
+              return
+            }
+            setMe(user)
+            setStatus(user ? 'ready' : 'guest')
+            bumpPlans()
+            if (user && previousId && user.id !== previousId) {
+              notify(`Signed in as ${user.displayName} in another tab`)
+            } else if (!user && previousId) {
+              notify('Signed out in another tab', 'error')
+            }
+          })
+          .catch(() => {
+            setMe(null)
+            setStatus('guest')
+            bumpPlans()
+          })
+      }, 80)
+    }
+
+    function handleStorage(event: StorageEvent) {
+      if (event.key === null || SESSION_STORAGE_KEYS.includes(event.key)) {
+        syncFromStorage()
+      }
+    }
+
+    window.addEventListener('storage', handleStorage)
+    return () => {
+      window.removeEventListener('storage', handleStorage)
+      if (syncTimer !== null) window.clearTimeout(syncTimer)
+    }
   }, [bumpPlans, notify])
 
   const login = useCallback(

@@ -17,6 +17,9 @@ const API_BASE = '/api'
 const ACCESS_KEY = 'friender.access'
 const REFRESH_KEY = 'friender.refresh'
 
+/** Token keys that the app keeps in localStorage, shared by every tab. */
+export const SESSION_STORAGE_KEYS = [ACCESS_KEY, REFRESH_KEY]
+
 export const SESSION_EXPIRED_EVENT = 'friender:session-expired'
 
 export class ApiError extends Error {
