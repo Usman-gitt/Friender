@@ -121,8 +121,20 @@ export function PlanChat({ plan }: PlanChatProps) {
     return () => {
       stopped = true
       if (retry !== null) window.clearTimeout(retry)
-      socketRef.current?.close()
+      const socket = socketRef.current
       socketRef.current = null
+      if (!socket) return
+      // Closing a socket mid-handshake aborts the TCP connection, which proxies
+      // report as ECONNABORTED. Wait for the handshake, then close cleanly.
+      if (socket.readyState === WebSocket.CONNECTING) {
+        socket.addEventListener(
+          'open',
+          () => socket.close(1000, 'Leaving chat'),
+          { once: true },
+        )
+      } else if (socket.readyState === WebSocket.OPEN) {
+        socket.close(1000, 'Leaving chat')
+      }
     }
   }, [plan.id, notify])
 
