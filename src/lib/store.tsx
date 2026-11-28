@@ -8,10 +8,12 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { SESSION_EXPIRED_EVENT, SESSION_STORAGE_KEYS, api, hasSession } from './api'
+import { SESSION_EXPIRED_EVENT, SESSION_STORAGE_KEYS, api, getAccessToken, hasSession } from './api'
 import { DEMO_CENTER } from './geo'
 import type {
   CreatePlanInput,
+  DirectConversation,
+  DirectMessage,
   PlanDetail,
   PlanOutcome,
   Point,
@@ -42,6 +44,14 @@ interface AppContextValue {
   toast: Toast | null
   /** Bumped after any plan mutation so pages can refetch their lists. */
   plansVersion: number
+  /** Bumped when a private message arrives, so Messages can refresh. */
+  inboxVersion: number
+  /** Unread private messages across every thread, for the nav badge. */
+  unreadTotal: number
+  setConversationUnread: (conversationId: string, count: number) => void
+  clearConversationUnread: (conversationId: string) => void
+  syncUnread: (conversations: DirectConversation[]) => void
+  refreshInbox: () => void
   notify: (message: string, tone?: ToastTone) => void
   login: (identifier: string, password: string) => Promise<AuthResult>
   register: (input: RegisterInput) => Promise<AuthResult>
@@ -70,6 +80,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<User | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const [plansVersion, setPlansVersion] = useState(0)
+  const [inboxVersion, setInboxVersion] = useState(0)
+  const [unread, setUnread] = useState<Record<string, number>>({})
   const toastId = useRef(0)
   const meIdRef = useRef<string | null>(null)
 
@@ -77,12 +89,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
     meIdRef.current = me?.id ?? null
   }, [me])
 
+  const meId = me?.id
+
   const notify = useCallback((message: string, tone: ToastTone = 'ok') => {
     toastId.current += 1
     setToast({ id: toastId.current, message, tone })
   }, [])
 
   const bumpPlans = useCallback(() => setPlansVersion((value) => value + 1), [])
+
+  const refreshInbox = useCallback(() => {
+    setInboxVersion((value) => value + 1)
+  }, [])
+
+  const setConversationUnread = useCallback((conversationId: string, count: number) => {
+    setUnread((current) => {
+      if ((current[conversationId] ?? 0) === count) return current
+      return { ...current, [conversationId]: count }
+    })
+  }, [])
+
+  const clearConversationUnread = useCallback((conversationId: string) => {
+    setUnread((current) => {
+      if (!current[conversationId]) return current
+      const next = { ...current }
+      delete next[conversationId]
+      return next
+    })
+  }, [])
+
+  const syncUnread = useCallback((conversations: DirectConversation[]) => {
+    const next: Record<string, number> = {}
+    for (const conversation of conversations) {
+      if (conversation.unreadCount > 0) next[conversation.id] = conversation.unreadCount
+    }
+    setUnread(next)
+  }, [])
+
+  const unreadTotal = useMemo(
+    () => Object.values(unread).reduce((sum, count) => sum + count, 0),
+    [unread],
+  )
 
   useEffect(() => {
     let alive = true
@@ -171,6 +218,93 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (syncTimer !== null) window.clearTimeout(syncTimer)
     }
   }, [bumpPlans, notify])
+
+  // Keep the nav badge in step with the server whenever the account changes.
+  useEffect(() => {
+    if (!meId) {
+      setUnread({})
+      return
+    }
+    let alive = true
+    api
+      .conversations()
+      .then((rows) => {
+        if (alive) syncUnread(rows)
+      })
+      .catch(() => {
+        // A failed badge refresh is not worth interrupting anyone over.
+      })
+    return () => {
+      alive = false
+    }
+  }, [meId, syncUnread])
+
+  // One inbox socket per session: every private message lands here, whichever
+  // thread it belongs to, so the Messages badge stays live on every page.
+  useEffect(() => {
+    if (!meId) return
+    const token = getAccessToken()
+    if (!token) return
+    const accessToken: string = token
+    const myId = meId
+
+    let stopped = false
+    let retry: number | null = null
+    let socket: WebSocket | null = null
+
+    function connect() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+      socket = new WebSocket(
+        `${protocol}//${window.location.host}/ws/inbox/?token=${encodeURIComponent(accessToken)}`,
+      )
+
+      socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data) as {
+            type?: string
+            message?: DirectMessage
+          }
+          if (
+            data.type === 'dm.message' &&
+            data.message &&
+            data.message.authorId !== myId
+          ) {
+            const conversationId = data.message.conversationId
+            setUnread((current) => ({
+              ...current,
+              [conversationId]: (current[conversationId] ?? 0) + 1,
+            }))
+            setInboxVersion((value) => value + 1)
+          }
+        } catch {
+          // Ignore frames we cannot parse.
+        }
+      }
+
+      socket.onclose = (event) => {
+        socket = null
+        if (stopped || [4401, 4403].includes(event.code)) return
+        retry = window.setTimeout(connect, 3000)
+      }
+    }
+
+    connect()
+
+    return () => {
+      stopped = true
+      if (retry !== null) window.clearTimeout(retry)
+      const current = socket
+      socket = null
+      if (!current) return
+      if (current.readyState === WebSocket.CONNECTING) {
+        current.addEventListener('open', () => current.close(1000, 'Signing out'), {
+          once: true,
+        })
+      } else if (current.readyState === WebSocket.OPEN) {
+        current.close(1000, 'Signing out')
+      }
+    }
+  }, [meId])
 
   const login = useCallback(
     async (identifier: string, password: string): Promise<AuthResult> => {
@@ -347,6 +481,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       center,
       toast,
       plansVersion,
+      inboxVersion,
+      unreadTotal,
+      setConversationUnread,
+      clearConversationUnread,
+      syncUnread,
+      refreshInbox,
       notify,
       login,
       register,
@@ -365,6 +505,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       center,
       toast,
       plansVersion,
+      inboxVersion,
+      unreadTotal,
+      setConversationUnread,
+      clearConversationUnread,
+      syncUnread,
+      refreshInbox,
       notify,
       login,
       register,

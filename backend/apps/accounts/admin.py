@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 
-from .models import User, UserInterest
+from .models import Friendship, User, UserInterest
 
 
 class UserInterestInline(admin.TabularInline):
@@ -68,3 +68,12 @@ class UserAdmin(BaseUserAdmin):
 class UserInterestAdmin(admin.ModelAdmin):
     list_display = ("user", "category")
     autocomplete_fields = ("user",)
+
+
+@admin.register(Friendship)
+class FriendshipAdmin(admin.ModelAdmin):
+    list_display = ("requester", "addressee", "status", "created_at", "responded_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("requester__handle", "addressee__handle")
+    autocomplete_fields = ("requester", "addressee")
+    readonly_fields = ("created_at", "responded_at")

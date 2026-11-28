@@ -11,11 +11,13 @@ import {
   MessagesSquare,
   Navigation,
   UserCheck,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from '../components/Avatar'
+import { InviteFriends } from '../components/InviteFriends'
 import { PlanChat } from '../components/PlanChat'
 import { PlanLocationMap } from '../components/LocationMap'
 import { Button, IconButton, Pill } from '../components/ui'
@@ -57,6 +59,7 @@ export function PlanDetail() {
   const [busy, setBusy] = useState(false)
   const [requestBusy, setRequestBusy] = useState<string | null>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -398,6 +401,24 @@ export function PlanDetail() {
         </ul>
       </section>
 
+      {(plan.hosting || plan.joined) &&
+      (plan.status === 'open' || plan.status === 'full') ? (
+        <section className="card mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
+              <UserPlus className="h-3.5 w-3.5 text-brand" />
+              Invite friends
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Send this plan to a friend as a private message with a plan card.
+            </p>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => setInviteOpen(true)}>
+            <UserPlus className="h-3.5 w-3.5" /> Invite
+          </Button>
+        </section>
+      ) : null}
+
       {plan.joined || plan.hosting ? (
         <PlanChat key={plan.id} plan={plan} />
       ) : (
@@ -557,6 +578,10 @@ export function PlanDetail() {
           </p>
         ) : null}
       </div>
+
+      {inviteOpen ? (
+        <InviteFriends plan={plan} onClose={() => setInviteOpen(false)} />
+      ) : null}
     </div>
   )
 }

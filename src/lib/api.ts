@@ -2,6 +2,10 @@ import type {
   AchievementsResponse,
   CityOption,
   CreatePlanInput,
+  DirectConversation,
+  DirectMessage,
+  FriendRequestsResponse,
+  FriendSummary,
   JoinPlanResult,
   Plan,
   PlanDetail,
@@ -285,6 +289,35 @@ export const api = {
     return data.people
   },
 
+  // ---------------------------------------------------------- friends ---
+
+  async friends(): Promise<FriendSummary[]> {
+    const data = await request<{ friends: FriendSummary[] }>('/me/friends/')
+    return data.friends
+  },
+
+  friendRequests(): Promise<FriendRequestsResponse> {
+    return request<FriendRequestsResponse>('/me/friend-requests/')
+  },
+
+  requestFriend(userId: string): Promise<{ state: string; requestId: string }> {
+    return request(`/users/${userId}/friend-request/`, { method: 'POST' })
+  },
+
+  removeFriend(userId: string): Promise<void> {
+    return request<void>(`/users/${userId}/friend-request/`, { method: 'DELETE' })
+  },
+
+  decideFriendRequest(
+    requestId: string,
+    action: 'accept' | 'decline',
+  ): Promise<{ decision: 'accepted' | 'declined'; requestId: string }> {
+    return request(`/friend-requests/${requestId}/`, {
+      method: 'POST',
+      body: { action },
+    })
+  },
+
   // ------------------------------------------------------------ plans ---
 
   async nearbyPlans(params: {
@@ -376,5 +409,45 @@ export const api = {
       method: 'POST',
       body: { body },
     })
+  },
+
+  // -------------------------------------------------------- messages ---
+
+  async conversations(): Promise<DirectConversation[]> {
+    const data = await request<{ conversations: DirectConversation[] }>(
+      '/me/conversations/',
+    )
+    return data.conversations
+  },
+
+  async startConversation(
+    userId: string,
+  ): Promise<DirectConversation> {
+    const data = await request<{ conversation: DirectConversation }>(
+      '/me/conversations/',
+      { method: 'POST', body: { userId } },
+    )
+    return data.conversation
+  },
+
+  async directMessages(conversationId: string): Promise<DirectMessage[]> {
+    const data = await request<{ messages: DirectMessage[] }>(
+      `/conversations/${conversationId}/messages/`,
+    )
+    return data.messages
+  },
+
+  sendDirectMessage(
+    conversationId: string,
+    input: { body?: string; planId?: string },
+  ): Promise<DirectMessage> {
+    return request<DirectMessage>(`/conversations/${conversationId}/messages/`, {
+      method: 'POST',
+      body: input,
+    })
+  },
+
+  markConversationRead(conversationId: string): Promise<{ unreadCount: number }> {
+    return request(`/conversations/${conversationId}/read/`, { method: 'POST' })
   },
 }

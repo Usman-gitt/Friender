@@ -10,6 +10,7 @@ from rest_framework.exceptions import AuthenticationFailed
 
 from apps.catalog.models import Category
 
+from .friends import friend_ids, friendship_state, pending_request
 from .models import User
 
 
@@ -77,6 +78,9 @@ class PublicUserSerializer(serializers.ModelSerializer):
     likesCount = serializers.SerializerMethodField()
     viewsCount = serializers.SerializerMethodField()
     likedByMe = serializers.SerializerMethodField()
+    friendsCount = serializers.SerializerMethodField()
+    friendship = serializers.SerializerMethodField()
+    friendRequestId = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -93,6 +97,9 @@ class PublicUserSerializer(serializers.ModelSerializer):
             "likesCount",
             "viewsCount",
             "likedByMe",
+            "friendsCount",
+            "friendship",
+            "friendRequestId",
         )
         read_only_fields = fields
 
@@ -110,6 +117,22 @@ class PublicUserSerializer(serializers.ModelSerializer):
         if request is None or not request.user.is_authenticated:
             return False
         return obj.likes_received.filter(liker=request.user).exists()
+
+    def get_friendsCount(self, obj: User):
+        return len(friend_ids(obj))
+
+    def get_friendship(self, obj: User):
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return "none"
+        return friendship_state(request.user, obj)
+
+    def get_friendRequestId(self, obj: User):
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return None
+        row = pending_request(request.user, obj)
+        return str(row.id) if row is not None else None
 
 
 class RegisterSerializer(serializers.Serializer):

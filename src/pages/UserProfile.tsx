@@ -3,10 +3,17 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   CalendarDays,
+  Check,
+  Clock,
   Eye,
   Heart,
   Loader2,
   MapPin,
+  MessageSquare,
+  UserMinus,
+  UserPlus,
+  UsersRound,
+  X,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from '../components/Avatar'
@@ -32,6 +39,9 @@ export function UserProfile() {
   const [failedId, setFailedId] = useState<string | null>(null)
   const [missingId, setMissingId] = useState<string | null>(null)
   const [liking, setLiking] = useState(false)
+  const [friendBusy, setFriendBusy] = useState(false)
+  const [confirmUnfriend, setConfirmUnfriend] = useState(false)
+  const [messaging, setMessaging] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -131,6 +141,60 @@ export function UserProfile() {
     }
   }
 
+  async function handleFriend(
+    action: 'request' | 'cancel' | 'accept' | 'decline' | 'unfriend',
+  ) {
+    if (!profile || friendBusy) return
+    setFriendBusy(true)
+    try {
+      if (action === 'request') {
+        await api.requestFriend(profile.id)
+        notify('Friend request sent 🤝')
+      } else if (action === 'cancel') {
+        await api.removeFriend(profile.id)
+        notify('Friend request cancelled')
+      } else if (action === 'unfriend') {
+        await api.removeFriend(profile.id)
+        notify(`You and ${profile.displayName.split(' ')[0]} are no longer friends`)
+      } else {
+        if (!profile.friendRequestId) {
+          throw new Error('This friend request is no longer available')
+        }
+        await api.decideFriendRequest(profile.friendRequestId, action)
+        notify(
+          action === 'accept'
+            ? `You and ${profile.displayName.split(' ')[0]} are friends now 🎉`
+            : 'Friend request declined',
+        )
+      }
+      setProfile(await api.publicUser(profile.id))
+      setConfirmUnfriend(false)
+    } catch (error) {
+      notify(
+        error instanceof Error ? error.message : 'Could not update this friendship',
+        'error',
+      )
+    } finally {
+      setFriendBusy(false)
+    }
+  }
+
+  async function openMessages() {
+    if (!profile || messaging) return
+    setMessaging(true)
+    try {
+      const conversation = await api.startConversation(profile.id)
+      navigate(`/messages/${conversation.id}`)
+    } catch (error) {
+      notify(
+        error instanceof Error ? error.message : 'Could not open the conversation',
+        'error',
+      )
+    } finally {
+      setMessaging(false)
+    }
+  }
+
   return (
     <div className="mx-auto max-w-2xl">
       <header className="flex items-center justify-between gap-3">
@@ -165,7 +229,7 @@ export function UserProfile() {
           {profile.bio || 'This member has not written a bio yet.'}
         </p>
 
-        <div className="grid grid-cols-2 gap-px border-t border-line bg-line">
+        <div className="grid grid-cols-3 gap-px border-t border-line bg-line">
           <div className="bg-card p-4">
             <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted">
               Likes
@@ -177,17 +241,118 @@ export function UserProfile() {
           </div>
           <div className="bg-card p-4">
             <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted">
-              Profile views
+              Views
             </p>
             <p className="mt-1 flex items-center gap-1.5 text-[16px] font-extrabold text-ink">
               <Eye className="h-4 w-4 text-brand" />
               {profile.viewsCount.toLocaleString()}
             </p>
           </div>
+          <div className="bg-card p-4">
+            <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted">
+              Friends
+            </p>
+            <p className="mt-1 flex items-center gap-1.5 text-[16px] font-extrabold text-ink">
+              <UsersRound className="h-4 w-4 text-brand" />
+              {profile.friendsCount.toLocaleString()}
+            </p>
+          </div>
         </div>
       </section>
 
-      <div className="mt-4">
+      <div className="mt-4 space-y-2">
+        {confirmUnfriend ? (
+          <div className="flex gap-2">
+            <Button variant="secondary" full onClick={() => setConfirmUnfriend(false)}>
+              Keep friend
+            </Button>
+            <Button
+              variant="danger"
+              full
+              onClick={() => void handleFriend('unfriend')}
+              disabled={friendBusy}
+            >
+              {friendBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserMinus className="h-4 w-4" />}
+              Remove
+            </Button>
+          </div>
+        ) : profile.friendship === 'friends' ? (
+          <div className="flex gap-2">
+            <Button full size="lg" onClick={() => void openMessages()} disabled={messaging}>
+              {messaging ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <MessageSquare className="h-4 w-4" />
+              )}
+              Message
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setConfirmUnfriend(true)}
+              aria-label="Remove friend"
+              title="Remove friend"
+              className="w-12 shrink-0 px-0"
+            >
+              <UserMinus className="h-4 w-4" />
+            </Button>
+          </div>
+        ) : profile.friendship === 'incoming' ? (
+          <div className="flex gap-2">
+            <Button
+              full
+              size="lg"
+              onClick={() => void handleFriend('accept')}
+              disabled={friendBusy}
+            >
+              {friendBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+              Accept friend request
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => void handleFriend('decline')}
+              disabled={friendBusy}
+              aria-label="Decline friend request"
+              title="Decline"
+              className="w-12 shrink-0 px-0"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        ) : profile.friendship === 'outgoing' ? (
+          <Button
+            full
+            size="lg"
+            variant="secondary"
+            onClick={() => void handleFriend('cancel')}
+            disabled={friendBusy}
+          >
+            {friendBusy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Clock className="h-4 w-4 text-brand" />
+            )}
+            Friend request sent — tap to cancel
+          </Button>
+        ) : (
+          <Button
+            full
+            size="lg"
+            onClick={() => void handleFriend('request')}
+            disabled={friendBusy}
+          >
+            {friendBusy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <UserPlus className="h-4 w-4" />
+            )}
+            Add friend
+          </Button>
+        )}
+
         <Button
           full
           size="lg"
@@ -207,8 +372,10 @@ export function UserProfile() {
           )}
           {profile.likedByMe ? 'Liked — tap to remove' : 'Like this profile'}
         </Button>
-        <p className="mt-2 text-center text-[10.5px] text-disabled">
-          Likes are public and count towards profile achievements.
+        <p className="text-center text-[10.5px] text-disabled">
+          {profile.friendship === 'friends'
+            ? 'Friends can message each other privately and invite each other to plans.'
+            : 'Likes are public and count towards profile achievements.'}
         </p>
       </div>
 

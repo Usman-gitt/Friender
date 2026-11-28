@@ -7,6 +7,7 @@ import { Auth } from './pages/Auth'
 import { CreatePlan } from './pages/CreatePlan'
 import { Discover } from './pages/Discover'
 import { MyPlans } from './pages/MyPlans'
+import { Messages } from './pages/Messages'
 import { PlanDetail } from './pages/PlanDetail'
 import { Profile } from './pages/Profile'
 import { UserProfile } from './pages/UserProfile'
@@ -44,6 +45,8 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<Discover />} />
         <Route path="plans" element={<MyPlans />} />
+        <Route path="messages" element={<Messages />} />
+        <Route path="messages/:conversationId" element={<Messages />} />
         <Route path="profile" element={<Profile />} />
         <Route path="create" element={<CreatePlan />} />
         <Route path="plan/:id" element={<PlanDetail />} />

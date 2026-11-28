@@ -4,8 +4,16 @@
 """
 from typing import Any
 
+from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.views import exception_handler
+
+
+class Conflict(APIException):
+    """HTTP 409 for requests that clash with the current state."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"
 
 
 def _flatten_message(data: Any) -> str:

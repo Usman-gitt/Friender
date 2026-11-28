@@ -6,11 +6,13 @@ from django.db import transaction
 from django.db.models import DateTimeField, ExpressionWrapper, F
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+
+from friender.exceptions import Conflict
 
 from .models import JoinPolicy, MemberRole, MemberStatus, Plan, PlanMember, PlanStatus
 from .serializers import (
@@ -31,11 +33,6 @@ from .services import (
 
 MAX_OPEN_PLANS_PER_HOST = 3
 DEFAULT_LIMIT = 50
-
-
-class Conflict(APIException):
-    status_code = status.HTTP_409_CONFLICT
-    default_code = "conflict"
 
 
 def _point_from_request(viewer, request) -> Point:

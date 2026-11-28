@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { CalendarCheck, Compass, LogOut, Plus, User } from 'lucide-react'
+import { CalendarCheck, Compass, LogOut, MessageSquare, Plus, User } from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from './Avatar'
 import { CompletionPrompt } from './CompletionPrompt'
@@ -10,11 +10,12 @@ import { useApp } from '../lib/store'
 const tabs = [
   { to: '/', label: 'Discover', icon: Compass, end: true },
   { to: '/plans', label: 'Your plans', icon: CalendarCheck, end: false },
+  { to: '/messages', label: 'Messages', icon: MessageSquare, end: false },
   { to: '/profile', label: 'Profile', icon: User, end: false },
 ]
 
 export function AppShell() {
-  const { me, logout } = useApp()
+  const { me, logout, unreadTotal } = useApp()
   const navigate = useNavigate()
 
   async function handleSignOut() {
@@ -45,7 +46,14 @@ export function AppShell() {
                   )
                 }
               >
-                <tab.icon className="h-4 w-4" />
+                <span className="relative">
+                  <tab.icon className="h-4 w-4" />
+                  {tab.to === '/messages' && unreadTotal > 0 ? (
+                    <span className="absolute -right-1.5 -top-1.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-danger px-0.5 text-[8px] font-bold leading-none text-white">
+                      {unreadTotal > 9 ? '9+' : unreadTotal}
+                    </span>
+                  ) : null}
+                </span>
                 <span className="hidden sm:inline">{tab.label}</span>
               </NavLink>
             ))}

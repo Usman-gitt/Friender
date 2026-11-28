@@ -59,6 +59,29 @@ export interface PublicUser extends UserSummary {
   likesCount: number
   viewsCount: number
   likedByMe: boolean
+  friendsCount: number
+  /** Relationship with the signed-in viewer. */
+  friendship: FriendshipState
+  /** The pending request between you, whichever way it points. */
+  friendRequestId: string | null
+}
+
+/** How the signed-in viewer is related to another member. */
+export type FriendshipState = 'self' | 'none' | 'outgoing' | 'incoming' | 'friends'
+
+export interface FriendSummary extends UserSummary {
+  friendsSince: string
+}
+
+export interface FriendRequest {
+  id: string
+  user: UserSummary
+  createdAt: string
+}
+
+export interface FriendRequestsResponse {
+  incoming: FriendRequest[]
+  outgoing: FriendRequest[]
 }
 
 export interface Achievement {
@@ -235,4 +258,45 @@ export interface PlanMessage {
   author: UserSummary
   body: string
   createdAt: string
+}
+
+/** Viewer-safe snapshot of a plan inside a direct-message invite. */
+export interface PlanInvite {
+  id: string
+  title: string
+  categoryId: CategoryId
+  city: string
+  country: string
+  startsAt: string
+  durationMin: number
+  status: PlanStatus
+  memberCount: number
+  maxPeople: number
+  host: UserSummary
+}
+
+export type DirectMessageKind = 'text' | 'invite'
+
+/** One private message between two friends. */
+export interface DirectMessage {
+  id: string
+  conversationId: string
+  authorId: string
+  author: UserSummary
+  body: string
+  kind: DirectMessageKind
+  /** Present when `kind` is `invite`. */
+  plan: PlanInvite | null
+  createdAt: string
+}
+
+/** A private thread with one friend, as listed in Messages. */
+export interface DirectConversation {
+  id: string
+  other: UserSummary
+  lastMessage: DirectMessage | null
+  lastMessageAt: string
+  unreadCount: number
+  /** False after unfriending: history stays readable, sending is blocked. */
+  canMessage: boolean
 }

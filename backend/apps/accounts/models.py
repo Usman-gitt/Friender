@@ -105,6 +105,60 @@ class UserInterest(models.Model):
         return f"{self.user_id} → {self.category_id}"
 
 
+class FriendshipStatus(models.TextChoices):
+    PENDING = "pending", "Pending"
+    ACCEPTED = "accepted", "Accepted"
+    DECLINED = "declined", "Declined"
+
+
+class Friendship(models.Model):
+    """A friend request and, once accepted, a mutual friendship.
+
+    One row represents the pair. `requester` is the person who asked; the
+    addressee accepts or declines. Accepted rows are friendships regardless of
+    who asked first.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    requester = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="friend_requests_sent",
+    )
+    addressee = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="friend_requests_received",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=FriendshipStatus.choices,
+        default=FriendshipStatus.PENDING,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "friendships"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("requester", "addressee"),
+                name="friendships_unique",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(requester=models.F("addressee")),
+                name="friendships_no_self",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["addressee", "status"], name="friendships_inbox_idx"),
+            models.Index(fields=["requester", "status"], name="friendships_sent_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.requester_id} → {self.addressee_id} ({self.status})"
+
+
 class ProfileLike(models.Model):
     """One member liking another member's profile, once per pair."""
 

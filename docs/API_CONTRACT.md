@@ -198,7 +198,64 @@ records a distinct profile view (repeat visits only refresh the timestamp).
   "createdAt": "2026-01-04T10:00:00Z",
   "likesCount": 12,
   "viewsCount": 96,
-  "likedByMe": false
+  "likedByMe": false,
+  "friendsCount": 3,
+  "friendship": "friends",
+  "friendRequestId": null
+}
+```
+
+`friendship` is relative to the signed-in viewer and is one of `self`, `none`,
+`outgoing` (they asked them), `incoming` (they were asked), or `friends`.
+`friendRequestId` is the pending row between the two members, in either
+direction, and is `null` when there is no pending request.
+
+### POST `/api/users/{id}/friend-request/`
+
+Sends a friend request. Returns `201` with `{"state":"outgoing","requestId":"…"}`.
+If the target already sent you a pending request, asking back **accepts** it and
+returns `200 {"state":"friends","requestId":"…"}`. Re-asking an accepted friend
+is also `200 {"state":"friends",…}`. A declined request can be retried and reuses
+its row. Self-requests are a `400` validation error.
+
+### DELETE `/api/users/{id}/friend-request/`
+
+Cancels a pending request or removes an accepted friendship. Returns `204` and
+is safe to call when there is no relationship. Existing private threads stay
+readable, but neither person can send in them until they are friends again.
+
+### GET `/api/me/friend-requests/`
+
+```json
+{
+  "incoming": [
+    { "id": "…", "user": { "id": "…", "handle": "kuba.runs", "displayName": "Kuba", "avatarEmoji": "🥾", "avatarColor": "…" }, "createdAt": "2026-10-24T18:00:00Z" }
+  ],
+  "outgoing": []
+}
+```
+
+### POST `/api/friend-requests/{id}/`
+
+Only the addressee may answer a pending request:
+
+```json
+{ "action": "accept" }
+```
+
+`action` must be `accept` or `decline`. Returns
+`{"decision":"accepted","requestId":"…","user":{…user-summary…}}`. A stranger
+gets `403 not_request_recipient`; answering twice gets `409 request_not_pending`.
+
+### GET `/api/me/friends/`
+
+Accepted friends, alphabetical by display name:
+
+```json
+{
+  "friends": [
+    { "id": "…", "handle": "kuba.runs", "displayName": "Kuba", "avatarEmoji": "🥾", "avatarColor": "…", "friendsSince": "2026-10-24T18:05:00Z" }
+  ]
 }
 ```
 
@@ -595,9 +652,10 @@ Returns `{ "plans": [ ...same card shape... ] }`, soonest first:
 ## Chat
 
 Every plan has exactly one group room shared by its host and all joined members.
-There are no direct messages. The host is a normal participant with an indicator
-in the UI; use `authorId === plan.hostId` to mark their messages. Every chat
-operation requires an authenticated user who has joined the plan.
+The host is a normal participant with an indicator in the UI; use
+`authorId === plan.hostId` to mark their messages. Every chat operation requires
+an authenticated user who has joined the plan. Private one-to-one messages are a
+separate feature documented under [Private messages](#private-messages).
 
 ### GET `/api/plans/{id}/messages/`
 
@@ -671,6 +729,159 @@ Client send frame:
 { "body": "See you there!" }
 ```
 
+## Private messages
+
+Direct messages are strictly 1:1 and only available to accepted friends. Each
+pair has at most one thread, keyed by the two user ids in UUID order, so both
+people always land in the same room. The thread stays readable if the friendship
+is removed, but sending is blocked until they are friends again (`canMessage`
+becomes `false`).
+
+### GET `/api/me/conversations/`
+
+Threads, most recently active first:
+
+```json
+{
+  "conversations": [
+    {
+      "id": "c0000000-0000-4000-8000-000000000001",
+      "other": {
+        "id": "88888888-8888-4888-8888-888888888888",
+        "handle": "kuba.runs",
+        "displayName": "Kuba",
+        "avatarEmoji": "🥾",
+        "avatarColor": "from-[#38a169] to-[#2f855a]"
+      },
+      "lastMessage": {
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "conversationId": "c0000000-0000-4000-8000-000000000001",
+        "authorId": "2f3c7e3a-7a0c-4b3f-9f0a-1b2c3d4e5f60",
+        "author": { "…user summary…" },
+        "body": "See you tomorrow!",
+        "kind": "text",
+        "plan": null,
+        "createdAt": "2026-10-24T18:31:00Z"
+      },
+      "lastMessageAt": "2026-10-24T18:31:00Z",
+      "unreadCount": 2,
+      "canMessage": true
+    }
+  ]
+}
+```
+
+`kind` is `text` or `invite`. `unreadCount` counts messages from the other
+person newer than this viewer's `last_read_at`.
+
+### POST `/api/me/conversations/`
+
+Opens (or returns) the thread with a friend:
+
+```json
+{ "userId": "88888888-8888-4888-8888-888888888888" }
+```
+
+Returns `201` when created, `200` when the thread already existed, with
+`{"conversation":{…}}`. A stranger gets `403 not_friends`, an unknown id `404
+user_not_found`, and your own id a `400`.
+
+### GET `/api/conversations/{id}/messages/`
+
+Returns the latest 50 messages, oldest first, and **marks the thread read** for
+the viewer. Non-participants get `404 conversation_not_found`.
+
+### POST `/api/conversations/{id}/messages/`
+
+Fallback HTTP send. Body:
+
+```json
+{ "body": "Want to join my coffee?", "planId": "a0000000-0000-4000-8000-000000000001" }
+```
+
+`planId` is optional; when present the message becomes a plan-invite embed.
+Without it, `body` must be 1–2000 characters. Invite notes are limited to 500
+characters and `body` may be empty.
+
+An invite embed carries a viewer-safe snapshot of the plan — no `lat`, `lng`,
+`address` or `placeLabel`:
+
+```json
+{
+  "id": "d0000000-0000-4000-8000-000000000002",
+  "conversationId": "c0000000-0000-4000-8000-000000000001",
+  "authorId": "2f3c7e3a-7a0c-4b3f-9f0a-1b2c3d4e5f60",
+  "author": { "…user summary…" },
+  "body": "Want to join my coffee?",
+  "kind": "invite",
+  "plan": {
+    "id": "a0000000-0000-4000-8000-000000000001",
+    "title": "Sunday coffee",
+    "categoryId": "coffee",
+    "city": "Warsaw",
+    "country": "Poland",
+    "startsAt": "2026-10-25T10:00:00Z",
+    "durationMin": 90,
+    "status": "open",
+    "memberCount": 2,
+    "maxPeople": 6,
+    "host": { "…user summary…" }
+  },
+  "createdAt": "2026-10-24T18:32:00Z"
+}
+```
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `empty_message` / `message_too_long` | Empty text or over the character limit |
+| `403` | `not_friends` | Sender and recipient are not accepted friends |
+| `403` | `not_plan_member` | Inviting to a plan you neither host nor joined |
+| `404` | `plan_not_found` | Invited plan no longer exists |
+| `409` | `plan_not_active` | Invited plan is completed or cancelled |
+
+### POST `/api/conversations/{id}/read/`
+
+Marks the thread read without loading history. Returns `{"unreadCount":0}`.
+
+### WebSocket `/ws/dm/{conversationId}/?token=<access-token>`
+
+Only the two participants may connect (`4401` bad token, `4404` missing thread
+or not a participant). Server frames:
+
+```json
+{ "type": "connected", "conversationId": "c0000000-0000-4000-8000-000000000001" }
+```
+
+```json
+{ "type": "message", "message": { "…direct message…" } }
+```
+
+```json
+{ "type": "error", "code": "empty_message", "message": "Message cannot be empty." }
+```
+
+Client send frame — same fields as the REST fallback:
+
+```json
+{ "body": "See you there!", "planId": "a0000000-0000-4000-8000-000000000001" }
+```
+
+### WebSocket `/ws/inbox/?token=<access-token>`
+
+One socket per account, for every thread at once. It powers the navigation
+badge and never carries history. Frames:
+
+```json
+{ "type": "connected" }
+```
+
+```json
+{ "type": "dm.message", "message": { "…direct message…" } }
+```
+
+The client increments unread only when `message.authorId` is not the signed-in
+user, then clears it when the thread is opened and read.
+
 Envelope notes:
 
 - Every REST path is prefixed with `/api/`.
@@ -688,6 +899,11 @@ Envelope notes:
 | `GET/PATCH /api/me/` | `apps.accounts.views.MeView` |
 | `GET /api/me/achievements/` | `apps.accounts.views.AchievementsView` |
 | `GET /api/users/{id}/` | `apps.accounts.views.UserDetailView` |
+| `POST /api/users/{id}/friend-request/` | `apps.accounts.views.FriendRequestView` |
+| `DELETE /api/users/{id}/friend-request/` | `apps.accounts.views.FriendRequestView` |
+| `GET /api/me/friend-requests/` | `apps.accounts.views.FriendRequestListView` |
+| `POST /api/friend-requests/{id}/` | `apps.accounts.views.FriendRequestDecisionView` |
+| `GET /api/me/friends/` | `apps.accounts.views.FriendListView` |
 | `POST /api/users/{id}/like/` | `apps.accounts.views.UserLikeView` |
 | `GET /api/me/people/` | `apps.accounts.views.PeopleMetView` |
 | `GET /api/categories/` | `apps.catalog.views.CategoryListView` |
@@ -702,3 +918,8 @@ Envelope notes:
 | `GET /api/me/plans/` | `apps.plans.views.MyPlansView` |
 | `GET/POST /api/plans/{id}/messages/` | `apps.chat.views.PlanMessagesView` |
 | `WS /ws/plans/{id}/` | `apps.chat.consumers.PlanChatConsumer` |
+| `GET/POST /api/me/conversations/` | `apps.chat.views.ConversationListView` |
+| `GET/POST /api/conversations/{id}/messages/` | `apps.chat.views.ConversationMessagesView` |
+| `POST /api/conversations/{id}/read/` | `apps.chat.views.ConversationReadView` |
+| `WS /ws/dm/{id}/` | `apps.chat.consumers.DirectChatConsumer` |
+| `WS /ws/inbox/` | `apps.chat.consumers.InboxConsumer` |

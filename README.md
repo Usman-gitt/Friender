@@ -33,8 +33,18 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **Plans** — create, browse, join, leave, and cancel plans. Hosts can manage
   their own plans and capacity is enforced transactionally.
 - **Group chat** — one real-time room per plan for the host and every joined
-  member, over Django Channels and WebSockets. The host has a visible badge and
-  there are no direct messages.
+  member, over Django Channels and WebSockets. The host has a visible badge.
+- **Friends** — open any member's profile and send a friend request. Requests
+  can be accepted, declined, retried, or cancelled; accepted friends see each
+  other's friend count and can message privately. Sending a request to someone
+  who already asked you accepts it automatically.
+- **Private messages** — a Discord-style Messages section next to Profile with
+  Chats, Friends, and Requests tabs. Threads are real-time over Channels, show
+  unread badges in the navigation, and keep their history if you unfriend (new
+  messages are blocked until you are friends again).
+- **Plan invites in DMs** — hosts and joined members can invite a friend to an
+  active plan. The invite arrives as a rich plan card inside the private thread,
+  with the time, city, capacity, and host — never the exact meeting point.
 - **Profiles** — display name, handle, bio, avatar, interests, and location.
   Any member's profile can be opened from a plan, liked once, and shows public
   like and distinct-view counts. A left-side nav on your own profile jumps to
@@ -72,15 +82,15 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 
 ```text
 src/                        React app (Vite)
-  components/               AppShell, PlanCard, LocationMap, Avatar, Logo, Toast, UI primitives
+  components/               AppShell, PlanCard, LocationMap, Avatar, Logo, Toast, UI primitives, InviteFriends
   lib/                      types, JWT API client, app store, geo + geocode helpers
-  pages/                    Auth, Discover, CreatePlan, MyPlans, PlanDetail, Profile
+  pages/                    Auth, Discover, CreatePlan, MyPlans, Messages, PlanDetail, Profile
 backend/                    Django project
   friender/                 settings, ASGI, Celery, URL root
-  apps/accounts/            custom user, registration, JWT login, profile
+  apps/accounts/            custom user, registration, JWT login, profile, friendships
   apps/catalog/             activity categories
   apps/plans/               plans, join/leave, nearby feed, host check-in
-  apps/chat/                plan group chat over Channels + Redis
+  apps/chat/                plan group chat + private DMs over Channels + Redis
 db/                         reference SQL from the first prototype
 docs/API_CONTRACT.md        HTTP + WebSocket API contract
 public/logo.svg             replaceable brand mark (also the favicon)
@@ -161,6 +171,8 @@ Then open **http://localhost:8000/admin/**.
 | API health | http://localhost:8000/api/health/ |
 | Django admin | http://localhost:8000/admin/ |
 | WebSocket example | `ws://localhost:8000/ws/plans/{id}/?token=<access>` |
+| Private-message socket | `ws://localhost:8000/ws/dm/{conversationId}/?token=<access>` |
+| Inbox socket | `ws://localhost:8000/ws/inbox/?token=<access>` |
 
 ## Environment variables
 
@@ -204,8 +216,12 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `POST` | `/api/auth/logout/` | Blacklist a refresh token |
 | `GET/PATCH` | `/api/me/` | Read or update the current profile |
 | `GET` | `/api/me/achievements/` | All achievements with live progress |
-| `GET` | `/api/users/{id}/` | Public profile (records a distinct view) |
+| `GET` | `/api/users/{id}/` | Public profile (records a distinct view, includes friendship state) |
 | `POST` | `/api/users/{id}/like/` | Toggle a like on another profile |
+| `POST/DELETE` | `/api/users/{id}/friend-request/` | Send/auto-accept a request, or cancel/remove the relationship |
+| `GET` | `/api/me/friend-requests/` | Incoming and outgoing pending requests |
+| `POST` | `/api/friend-requests/{id}/` | Accept or decline an incoming request (`action`) |
+| `GET` | `/api/me/friends/` | Accepted friends |
 | `GET` | `/api/me/people/` | People you shared a confirmed event with |
 | `GET` | `/api/categories/` | Activity catalogue |
 | `GET` | `/api/plans/nearby/` | Radius feed, or `?city=&country=` for city browsing |
@@ -219,6 +235,11 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `GET` | `/api/me/plans/?role=going\|requested\|hosting` | Plans for the current user |
 | `GET/POST` | `/api/plans/{id}/messages/` | Chat history / fallback send |
 | `WS` | `/ws/plans/{id}/?token=<access>` | Real-time plan chat |
+| `GET/POST` | `/api/me/conversations/` | Private threads / start one with a friend |
+| `GET/POST` | `/api/conversations/{id}/messages/` | DM history (marks read) / fallback send |
+| `POST` | `/api/conversations/{id}/read/` | Clear a thread's unread badge |
+| `WS` | `/ws/dm/{id}/?token=<access>` | Real-time private thread |
+| `WS` | `/ws/inbox/?token=<access>` | Live unread badges for all threads |
 
 Failed sign-ins return specific, formal messages:
 
@@ -236,7 +257,11 @@ examples.
 
 ```text
 users (custom account + PostGIS point + discovery radius)
-  └─ user_interests
+  ├─ user_interests
+  ├─ friendships (one row per pair: pending / accepted / declined)
+  ├─ direct_conversations (one 1:1 thread per pair)
+  │    ├─ direct_messages (text or plan-invite embeds)
+  │    └─ conversation_reads (per-person last-read timestamp → unread badges)
 plans (host, category, exact point, city/country, join policy, time, capacity, status)
   ├─ plan_members (host/member, pending/joined/declined state)
   └─ plan_messages (group chat)
@@ -263,7 +288,12 @@ sent.
 - The exact meeting point never leaves the server for anyone but the host.
   Accepted members receive a deterministic point 140–260 m away and the
   neighbourhood name; public viewers and pending applicants receive `lat`/`lng`
-  as `null` and only `city`/`country`.
+  as `null` and only `city`/`country`. DM invite cards use the same viewer-safe
+  summary — no exact coordinates are ever put into a private message.
+- Only accepted friends can open or write to a private conversation. Existing
+  threads stay readable after unfriending, but sending is blocked until the
+  friendship is restored. Only a plan's host or a joined member may send an
+  invite, and only while the plan is open or full.
 - Map tiles and reverse geocoding use OpenStreetMap/Nominatim, so those screens
   need an internet connection. Address lookups are cached for about 10 m and
   throttled to roughly one request per second.
