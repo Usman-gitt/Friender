@@ -1,10 +1,14 @@
+from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .achievements import achievements_for
+from .models import ProfileLike, ProfileView, User
 from .serializers import (
     LoginSerializer,
     MeUpdateSerializer,
@@ -81,13 +85,41 @@ class MeView(APIView):
         return Response(UserSerializer(user).data)
 
 
+class AchievementsView(APIView):
+    """GET /api/me/achievements/ — every milestone with live progress."""
+
+    def get(self, request):
+        return Response(achievements_for(request.user))
+
+
 class UserDetailView(APIView):
-    """GET /api/users/<uuid>/ — public profile card."""
+    """GET /api/users/<uuid>/ — public profile card, records a distinct view."""
 
     def get(self, request, user_id):
-        from django.shortcuts import get_object_or_404
-
-        from .models import User
-
         user = get_object_or_404(User, pk=user_id, is_active=True)
-        return Response(PublicUserSerializer(user).data)
+        if user.id != request.user.id:
+            ProfileView.objects.update_or_create(profile=user, viewer=request.user)
+        return Response(PublicUserSerializer(user, context={"request": request}).data)
+
+
+class UserLikeView(APIView):
+    """POST /api/users/<uuid>/like/ — toggle a like on someone's profile."""
+
+    def post(self, request, user_id):
+        profile = get_object_or_404(User, pk=user_id, is_active=True)
+        if profile.id == request.user.id:
+            raise ValidationError({"detail": "You cannot like your own profile."})
+
+        like, created = ProfileLike.objects.get_or_create(
+            profile=profile,
+            liker=request.user,
+        )
+        if not created:
+            like.delete()
+
+        return Response(
+            {
+                "liked": created,
+                "likes": ProfileLike.objects.filter(profile=profile).count(),
+            }
+        )

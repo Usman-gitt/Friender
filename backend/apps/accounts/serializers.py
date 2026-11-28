@@ -74,6 +74,9 @@ class PublicUserSerializer(serializers.ModelSerializer):
     locationLabel = serializers.CharField(source="location_label", read_only=True)
     createdAt = serializers.DateTimeField(source="created_at", read_only=True)
     interests = serializers.SerializerMethodField()
+    likesCount = serializers.SerializerMethodField()
+    viewsCount = serializers.SerializerMethodField()
+    likedByMe = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -87,11 +90,26 @@ class PublicUserSerializer(serializers.ModelSerializer):
             "locationLabel",
             "interests",
             "createdAt",
+            "likesCount",
+            "viewsCount",
+            "likedByMe",
         )
         read_only_fields = fields
 
     def get_interests(self, obj: User):
         return list(obj.interests.values_list("id", flat=True))
+
+    def get_likesCount(self, obj: User):
+        return obj.likes_received.count()
+
+    def get_viewsCount(self, obj: User):
+        return obj.views_received.count()
+
+    def get_likedByMe(self, obj: User):
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return False
+        return obj.likes_received.filter(liker=request.user).exists()
 
 
 class RegisterSerializer(serializers.Serializer):

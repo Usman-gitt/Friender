@@ -50,6 +50,51 @@ export interface User extends UserSummary {
   createdAt: string
 }
 
+/** Another member's public profile, returned by /api/users/{id}/. */
+export interface PublicUser extends UserSummary {
+  bio: string
+  locationLabel: string
+  interests: CategoryId[]
+  createdAt: string
+  likesCount: number
+  viewsCount: number
+  likedByMe: boolean
+}
+
+export interface Achievement {
+  id: string
+  name: string
+  description: string
+  target: number
+  /** The user's live counter for this category. */
+  current: number
+  unlocked: boolean
+  /** 1 (first milestone) to 5 (final milestone). */
+  tier: number
+}
+
+export interface AchievementCategory {
+  id: 'messages' | 'hosted' | 'joined' | 'likes' | 'views'
+  label: string
+  description: string
+  current: number
+  /** Next milestone still locked, or null when every tier is unlocked. */
+  nextTarget: number | null
+  unlockedCount: number
+  achievements: Achievement[]
+}
+
+export interface AchievementsResponse {
+  stats: {
+    messagesSent: number
+    eventsHosted: number
+    eventsJoined: number
+    likesReceived: number
+    profileViews: number
+  }
+  categories: AchievementCategory[]
+}
+
 export interface PlanMember extends UserSummary {
   role: 'host' | 'member'
   status?: 'pending' | 'joined' | 'waitlisted' | 'declined' | 'left'

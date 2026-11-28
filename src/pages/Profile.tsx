@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Loader2, LocateFixed, LogOut, Mail, MapPin } from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from '../components/Avatar'
+import { Achievements } from '../components/Achievements'
 import { PageHeader } from '../components/EmptyState'
 import { Button, Field, Label, Pill, inputClass } from '../components/ui'
 import { AVATAR_COLORS, AVATAR_EMOJI, CATEGORIES, RADIUS_OPTIONS } from '../lib/categories'
@@ -269,6 +270,8 @@ export function Profile() {
           })}
         </div>
       </section>
+
+      <Achievements />
 
       <section className="card mt-4 p-5">
         <div className="flex items-start justify-between gap-4">

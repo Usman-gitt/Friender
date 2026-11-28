@@ -1,10 +1,12 @@
 import type {
+  AchievementsResponse,
   CityOption,
   CreatePlanInput,
   JoinPlanResult,
   Plan,
   PlanDetail,
   PlanMessage,
+  PublicUser,
   RegisterInput,
   UpdateProfileInput,
   User,
@@ -260,6 +262,20 @@ export const api = {
 
   updateMe(patch: UpdateProfileInput): Promise<User> {
     return request<User>('/me/', { method: 'PATCH', body: patch })
+  },
+
+  achievements(): Promise<AchievementsResponse> {
+    return request<AchievementsResponse>('/me/achievements/')
+  },
+
+  publicUser(id: string): Promise<PublicUser> {
+    return request<PublicUser>(`/users/${id}/`)
+  },
+
+  toggleLike(id: string): Promise<{ liked: boolean; likes: number }> {
+    return request<{ liked: boolean; likes: number }>(`/users/${id}/like/`, {
+      method: 'POST',
+    })
   },
 
   // ------------------------------------------------------------ plans ---

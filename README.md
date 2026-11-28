@@ -36,6 +36,12 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
   member, over Django Channels and WebSockets. The host has a visible badge and
   there are no direct messages.
 - **Profiles** — display name, handle, bio, avatar, interests, and location.
+  Any member's profile can be opened from a plan, liked once, and shows public
+  like and distinct-view counts.
+- **Achievements** — 25 milestones across five categories (messages sent,
+  events hosted, events joined, profile likes, profile views), each shown
+  unlocked or locked with the exact target. Progress is computed from real
+  activity, so existing accounts start with their history already counted.
 - **Poland-focused** — Warsaw is the default city and the copy is written around
   real neighbourhoods and activities.
 - **Responsive UI** — mobile-first layout with a light palette and accessible
@@ -189,7 +195,9 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `POST` | `/api/auth/refresh/` | Rotate a refresh token |
 | `POST` | `/api/auth/logout/` | Blacklist a refresh token |
 | `GET/PATCH` | `/api/me/` | Read or update the current profile |
-| `GET` | `/api/users/{id}/` | Public profile |
+| `GET` | `/api/me/achievements/` | All achievements with live progress |
+| `GET` | `/api/users/{id}/` | Public profile (records a distinct view) |
+| `POST` | `/api/users/{id}/like/` | Toggle a like on another profile |
 | `GET` | `/api/categories/` | Activity catalogue |
 | `GET` | `/api/plans/nearby/` | Radius feed, or `?city=&country=` for city browsing |
 | `GET` | `/api/plans/cities/` | Upcoming plan counts per city |

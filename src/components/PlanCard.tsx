@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Check, Clock, MapPin, Users } from 'lucide-react'
 import clsx from 'clsx'
 import type { Plan } from '../lib/types'
@@ -61,10 +61,14 @@ export function PlanCard({ plan }: { plan: Plan }) {
           </h3>
 
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted">
-            <span className="inline-flex items-center gap-1">
+            <Link
+              to={`/user/${plan.hostId}`}
+              onClick={(event) => event.stopPropagation()}
+              className="press inline-flex items-center gap-1 rounded-md hover:text-ink"
+            >
               <Avatar user={plan.host} size="xs" className="h-4 w-4 text-[9px]" />
               {plan.host.displayName}
-            </span>
+            </Link>
             <span className="inline-flex items-center gap-1">
               <MapPin className="h-3 w-3" />
               {plan.city} · {formatDistance(plan.distanceM)}

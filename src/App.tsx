@@ -9,6 +9,7 @@ import { Discover } from './pages/Discover'
 import { MyPlans } from './pages/MyPlans'
 import { PlanDetail } from './pages/PlanDetail'
 import { Profile } from './pages/Profile'
+import { UserProfile } from './pages/UserProfile'
 
 function Splash() {
   return (
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="profile" element={<Profile />} />
         <Route path="create" element={<CreatePlan />} />
         <Route path="plan/:id" element={<PlanDetail />} />
+        <Route path="user/:id" element={<UserProfile />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

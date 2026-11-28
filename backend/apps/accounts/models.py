@@ -103,3 +103,69 @@ class UserInterest(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id} → {self.category_id}"
+
+
+class ProfileLike(models.Model):
+    """One member liking another member's profile, once per pair."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    profile = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="likes_received",
+    )
+    liker = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="likes_given",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "profile_likes"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("profile", "liker"),
+                name="profile_likes_unique",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(profile=models.F("liker")),
+                name="profile_likes_no_self",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.liker_id} likes {self.profile_id}"
+
+
+class ProfileView(models.Model):
+    """A distinct member viewing a profile; repeats refresh the timestamp."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    profile = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="views_received",
+    )
+    viewer = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="views_given",
+    )
+    viewed_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "profile_views"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("profile", "viewer"),
+                name="profile_views_unique",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(profile=models.F("viewer")),
+                name="profile_views_no_self",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.viewer_id} viewed {self.profile_id}"

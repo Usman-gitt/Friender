@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   CalendarClock,
@@ -223,13 +223,18 @@ export function PlanDetail() {
           </div>
 
           <div className="mt-5 flex items-center gap-2.5">
-            <Avatar user={plan.host} size="sm" />
-            <div className="text-[12px]">
-              <p className="font-semibold text-ink">
-                {plan.hosting ? 'Hosted by you' : `Hosted by ${plan.host.displayName}`}
-              </p>
-              <p className="text-[10.5px] text-muted">@{plan.host.handle}</p>
-            </div>
+            <Link
+              to={`/user/${plan.hostId}`}
+              className="press flex min-w-0 items-center gap-2.5 rounded-xl hover:bg-input/60"
+            >
+              <Avatar user={plan.host} size="sm" />
+              <div className="min-w-0 text-[12px]">
+                <p className="truncate font-semibold text-ink">
+                  {plan.hosting ? 'Hosted by you' : `Hosted by ${plan.host.displayName}`}
+                </p>
+                <p className="text-[10.5px] text-muted">@{plan.host.handle}</p>
+              </div>
+            </Link>
           </div>
         </div>
 
@@ -358,13 +363,18 @@ export function PlanDetail() {
         <ul className="mt-3 space-y-2.5">
           {plan.members.map((member) => (
             <li key={member.id} className="flex items-center gap-2.5">
-              <Avatar user={member} size="sm" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[12.5px] font-semibold text-ink">
-                  {member.id === me?.id ? `${member.displayName} (you)` : member.displayName}
-                </p>
-                <p className="text-[10.5px] text-muted">@{member.handle}</p>
-              </div>
+              <Link
+                to={`/user/${member.id}`}
+                className="press flex min-w-0 flex-1 items-center gap-2.5 rounded-xl hover:bg-input/60"
+              >
+                <Avatar user={member} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12.5px] font-semibold text-ink">
+                    {member.id === me?.id ? `${member.displayName} (you)` : member.displayName}
+                  </p>
+                  <p className="text-[10.5px] text-muted">@{member.handle}</p>
+                </div>
+              </Link>
               {member.role === 'host' ? (
                 <span className="rounded-full border border-brand/25 bg-brand/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand">
                   host

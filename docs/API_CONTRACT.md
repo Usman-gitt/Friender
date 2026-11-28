@@ -123,9 +123,95 @@ Partial update; any subset of:
 
 Send `lat` and `lng` together; supplying only one is a validation error.
 
+### GET `/api/me/achievements/`
+
+Every achievement, unlocked and locked, with live progress. Nothing is stored:
+counters are derived from chat messages, completed plans, likes and profile views,
+so existing accounts get their history immediately.
+
+```json
+{
+  "stats": {
+    "messagesSent": 42,
+    "eventsHosted": 3,
+    "eventsJoined": 7,
+    "likesReceived": 12,
+    "profileViews": 96
+  },
+  "categories": [
+    {
+      "id": "messages",
+      "label": "Messages sent",
+      "description": "Every message you send in a plan's group chat counts.",
+      "current": 42,
+      "nextTarget": 250,
+      "unlockedCount": 1,
+      "achievements": [
+        {
+          "id": "messages-5",
+          "name": "Icebreaker",
+          "description": "Send 5 messages in plan group chats.",
+          "target": 5,
+          "current": 42,
+          "unlocked": true,
+          "tier": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+Categories, in order: `messages`, `hosted`, `joined`, `likes`, `views` — five
+milestones each (targets 5/250/1,000/10,000/100,000 messages,
+1/5/25/100/250 hosted, 1/5/25/100/250 joined, 10/50/250/1,000/5,000 likes,
+100/1,000/5,000/10,000/25,000 views).
+
+Counters only include real activity:
+
+- `messagesSent` — messages the user posted in plan group chats.
+- `eventsHosted` — plans they host with `status=completed`, or still
+  `open`/`full` but past their end time. Cancelled plans never count.
+- `eventsJoined` — memberships with `status=joined` on those same finished
+  plans. Hosts are not counted, and `left`, `pending`, `waitlisted` and
+  `declined` memberships never count.
+- `likesReceived` — unique members who liked the profile.
+- `profileViews` — distinct members who opened the public profile. Repeat
+  views refresh the timestamp but do not inflate the count, and viewing your
+  own profile is not counted.
+
 ### GET `/api/users/{id}/`
 
-Public profile object. Requires authentication.
+Public profile object. Requires authentication. Each request by another member
+records a distinct profile view (repeat visits only refresh the timestamp).
+
+```json
+{
+  "id": "…",
+  "handle": "zofia",
+  "displayName": "Zofia",
+  "avatarEmoji": "🦊",
+  "avatarColor": "from-[#4a7a9e] to-[#3b6382]",
+  "bio": "…",
+  "locationLabel": "Warsaw, Poland",
+  "interests": ["run"],
+  "createdAt": "2026-01-04T10:00:00Z",
+  "likesCount": 12,
+  "viewsCount": 96,
+  "likedByMe": false
+}
+```
+
+### POST `/api/users/{id}/like/`
+
+Toggles the authenticated user's like on another member's profile. Returns the
+new state and the profile's total:
+
+```json
+{ "liked": true, "likes": 13 }
+```
+
+Liking your own profile is a `400` validation error.
 
 ### GET `/api/categories/`
 
@@ -521,6 +607,9 @@ Envelope notes:
 | `POST /api/auth/register/` | `apps.accounts.views.RegisterView` |
 | `POST /api/auth/login/` | `apps.accounts.views.LoginView` |
 | `GET/PATCH /api/me/` | `apps.accounts.views.MeView` |
+| `GET /api/me/achievements/` | `apps.accounts.views.AchievementsView` |
+| `GET /api/users/{id}/` | `apps.accounts.views.UserDetailView` |
+| `POST /api/users/{id}/like/` | `apps.accounts.views.UserLikeView` |
 | `GET /api/categories/` | `apps.catalog.views.CategoryListView` |
 | `GET /api/plans/nearby/` | `apps.plans.views.NearbyPlansView` |
 | `GET /api/plans/cities/` | `apps.plans.views.PlanCitiesView` |
