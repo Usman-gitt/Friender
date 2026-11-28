@@ -3,20 +3,13 @@ import clsx from 'clsx'
 /**
  * The single brand mark used across the whole app.
  *
- * Replace `public/logo.svg` with your own square artwork (SVG is recommended,
- * but a PNG works too if you update the `src` below). Every header, splash
- * screen, auth screen, and the browser-tab icon reads from that one file.
+ * Replace `public/logo.svg` with your own square artwork and every header,
+ * splash screen, auth screen and browser-tab icon picks it up. The file is
+ * painted with the active palette's brand colour, so it works in light, dark
+ * and Friender themes without separate assets.
  */
 export function BrandLogo({ className }: { className?: string }) {
-  return (
-    <img
-      src="/logo.svg"
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      className={clsx('shrink-0 select-none object-contain', className)}
-    />
-  )
+  return <span aria-hidden="true" className={clsx('brand-mark block shrink-0', className)} />
 }
 
 export function Logo({ className }: { className?: string }) {

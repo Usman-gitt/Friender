@@ -67,6 +67,9 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **Responsive UI** — mobile-first layout with a light palette and accessible
   form validation. Page content is read-only: text selection, copying and
   dragging are disabled (form fields remain editable).
+- **Three themes** — switch between the original airy **Light**, a calm **Dark**
+  palette, and **Friender** (deep olive, moss green, warm cream and sand) from
+  the palette button in the header. The choice is remembered on the device.
 
 ## Tech stack
 
@@ -329,7 +332,9 @@ docker compose exec api python manage.py check
 - and the browser tab icon.
 
 Replace that file with your own square artwork (for example,
-`viewBox="0 0 64 64"`) and it will scale cleanly everywhere.
+`viewBox="0 0 64 64"`) and it will scale cleanly everywhere. In the app the
+file is used as a mask, so it automatically takes the active theme's brand
+colour; keep the artwork as a solid silhouette for the best result.
 
 ## License
 

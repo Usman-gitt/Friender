@@ -5,6 +5,7 @@ import { Avatar } from './Avatar'
 import { CompletionPrompt } from './CompletionPrompt'
 import { Logo } from './Logo'
 import { Toast } from './Toast'
+import { ThemeSwitch } from './ThemeSwitch'
 import { useApp } from '../lib/store'
 
 const tabs = [
@@ -60,6 +61,7 @@ export function AppShell() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            <ThemeSwitch />
             <Link
               to="/create"
               className="press inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand px-3 text-[12.5px] font-bold text-white shadow-[0_10px_26px_-14px_rgba(74,122,158,0.9)] hover:bg-brand-hover"

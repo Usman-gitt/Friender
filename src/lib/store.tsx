@@ -25,6 +25,19 @@ import type {
 type Status = 'loading' | 'guest' | 'ready'
 type ToastTone = 'ok' | 'error'
 
+export type Theme = 'light' | 'dark' | 'friender'
+const THEME_KEY = 'friender.theme'
+
+function readTheme(): Theme {
+  try {
+    const saved = window.localStorage.getItem(THEME_KEY)
+    if (saved === 'dark' || saved === 'friender') return saved
+  } catch {
+    // Private browsing can block storage; fall back to the light palette.
+  }
+  return 'light'
+}
+
 export interface Toast {
   id: number
   message: string
@@ -46,6 +59,8 @@ interface AppContextValue {
   plansVersion: number
   /** Bumped when a private message arrives, so Messages can refresh. */
   inboxVersion: number
+  theme: Theme
+  setTheme: (theme: Theme) => void
   /** Unread private messages across every thread, for the nav badge. */
   unreadTotal: number
   setConversationUnread: (conversationId: string, count: number) => void
@@ -83,9 +98,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null)
   const [plansVersion, setPlansVersion] = useState(0)
   const [inboxVersion, setInboxVersion] = useState(0)
+  const [theme, setTheme] = useState<Theme>(readTheme)
   const [unread, setUnread] = useState<Record<string, number>>({})
   const toastId = useRef(0)
   const meIdRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try {
+      window.localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      // Storage is optional; the theme still applies for this visit.
+    }
+  }, [theme])
 
   useEffect(() => {
     meIdRef.current = me?.id ?? null
@@ -509,6 +534,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast,
       plansVersion,
       inboxVersion,
+      theme,
+      setTheme,
       unreadTotal,
       setConversationUnread,
       clearConversationUnread,
@@ -535,6 +562,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast,
       plansVersion,
       inboxVersion,
+      theme,
+      setTheme,
       unreadTotal,
       setConversationUnread,
       clearConversationUnread,

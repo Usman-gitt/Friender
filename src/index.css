@@ -3,7 +3,7 @@
 @theme {
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  /* Friender palette */
+  /* Light palette (default) */
   --color-brand: #4a7a9e;
   --color-brand-hover: #3b6382;
   --color-app: #f7fafc;
@@ -17,22 +17,45 @@
   --color-success: #38a169;
   --color-danger: #e53e3e;
 
-  /* Optional dark mode surfaces */
   --color-night: #1a202c;
   --color-night-card: #2d3748;
 }
 
-/* Optional dark theme. The light palette above is the primary design. */
-html.dark {
-  --color-app: #1a202c;
-  --color-card: #2d3748;
-  --color-ink: #f7fafc;
-  --color-muted: #a0aec0;
-  --color-disabled: #718096;
-  --color-line: #4a5568;
-  --color-input: #2d3748;
-  --color-badge: #2d3748;
+/* Dark palette */
+html.dark,
+html[data-theme='dark'] {
+  --color-brand: #74aecd;
+  --color-brand-hover: #94c5df;
+  --color-app: #15191f;
+  --color-card: #222832;
+  --color-ink: #f2f6fa;
+  --color-muted: #aab6c4;
+  --color-disabled: #7e8b99;
+  --color-line: #39424f;
+  --color-input: #2d3541;
+  --color-badge: #2d3541;
+  --color-success: #48bb78;
+  --color-danger: #fc8181;
   color-scheme: dark;
+}
+
+/* Friender palette — deep olive, moss, warm cream and sand */
+html[data-theme='friender'] {
+  --color-brand: #3d4a35;
+  --color-brand-hover: #526347;
+  --color-app: #f5f2eb;
+  --color-card: #eae4d7;
+  --color-ink: #24231f;
+  --color-muted: #69655c;
+  /* Warm stone (#dcd4c4) is used for lines and badges; this shade keeps
+     disabled text legible on sand. */
+  --color-disabled: #8e887b;
+  --color-line: #dcd4c4;
+  --color-input: #eae4d7;
+  --color-badge: #dcd4c4;
+  --color-success: #526347;
+  --color-danger: #a8503f;
+  color-scheme: light;
 }
 
 @layer base {
@@ -65,7 +88,7 @@ html.dark {
   }
 
   ::selection {
-    background: rgb(74 122 158 / 0.25);
+    background: color-mix(in srgb, var(--color-brand) 25%, transparent);
   }
 
   input,
@@ -84,7 +107,7 @@ html.dark {
   input[type='range']::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 999px;
-    background: linear-gradient(90deg, #4a7a9e, #3b6382);
+    background: linear-gradient(90deg, var(--color-brand), var(--color-brand-hover));
   }
 
   input[type='range']::-webkit-slider-thumb {
@@ -93,23 +116,23 @@ html.dark {
     width: 20px;
     margin-top: -8px;
     border-radius: 999px;
-    background: #fff;
-    border: 3px solid #4a7a9e;
-    box-shadow: 0 0 0 4px rgb(74 122 158 / 0.18);
+    background: var(--color-card);
+    border: 3px solid var(--color-brand);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-brand) 18%, transparent);
   }
 
   input[type='range']::-moz-range-track {
     height: 4px;
     border-radius: 999px;
-    background: linear-gradient(90deg, #4a7a9e, #3b6382);
+    background: linear-gradient(90deg, var(--color-brand), var(--color-brand-hover));
   }
 
   input[type='range']::-moz-range-thumb {
     height: 16px;
     width: 16px;
     border-radius: 999px;
-    background: #fff;
-    border: 3px solid #4a7a9e;
+    background: var(--color-card);
+    border: 3px solid var(--color-brand);
   }
 }
 
@@ -131,8 +154,17 @@ html.dark {
 }
 
 .card-interactive:hover {
-  border-color: rgb(74 122 158 / 0.45);
-  box-shadow: 0 1px 2px rgb(45 55 72 / 0.04), 0 12px 28px -18px rgb(59 99 130 / 0.45);
+  border-color: color-mix(in srgb, var(--color-brand) 45%, transparent);
+  box-shadow:
+    0 1px 2px rgb(45 55 72 / 0.04),
+    0 12px 28px -18px color-mix(in srgb, var(--color-brand) 45%, transparent);
+}
+
+/* The logo file is used as a mask so it always takes the active brand colour. */
+.brand-mark {
+  background-color: var(--color-brand);
+  -webkit-mask: url('/logo.svg') center / contain no-repeat;
+  mask: url('/logo.svg') center / contain no-repeat;
 }
 
 .press {
@@ -150,14 +182,31 @@ html.dark {
 .app-bg {
   background-color: var(--color-app);
   background-image:
-    radial-gradient(70rem 55rem at 15% -15%, rgb(74 122 158 / 0.1), transparent 60%),
-    radial-gradient(55rem 45rem at 95% 0%, rgb(56 161 105 / 0.05), transparent 55%),
-    radial-gradient(45rem 40rem at 50% 120%, rgb(113 128 150 / 0.06), transparent 60%);
+    radial-gradient(
+      70rem 55rem at 15% -15%,
+      color-mix(in srgb, var(--color-brand) 10%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      55rem 45rem at 95% 0%,
+      color-mix(in srgb, var(--color-success) 5%, transparent),
+      transparent 55%
+    ),
+    radial-gradient(
+      45rem 40rem at 50% 120%,
+      color-mix(in srgb, var(--color-muted) 6%, transparent),
+      transparent 60%
+    );
   background-attachment: fixed;
 }
 
 .text-gradient {
-  background: linear-gradient(100deg, #4a7a9e, #3b6382 60%, #2d3748);
+  background: linear-gradient(
+    100deg,
+    var(--color-brand),
+    var(--color-brand-hover) 60%,
+    var(--color-ink)
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -212,7 +261,15 @@ html.dark {
 /* Leaflet keeps its own stacking context; match the app typography. */
 .leaflet-container {
   font-family: inherit;
-  background: #edf2f7;
+  background: var(--color-input);
+}
+
+html[data-theme='dark'] .leaflet-tile {
+  filter: brightness(0.75) contrast(1.1) saturate(0.7);
+}
+
+html[data-theme='friender'] .leaflet-tile {
+  filter: sepia(0.18) saturate(0.85);
 }
 
 .friender-map-pin-wrap {
@@ -225,9 +282,9 @@ html.dark {
   width: 20px;
   height: 20px;
   border-radius: 9999px;
-  background: #4a7a9e;
-  border: 4px solid #ffffff;
+  background: var(--color-brand);
+  border: 4px solid var(--color-card);
   box-shadow:
-    0 0 0 2px rgb(74 122 158 / 35%),
+    0 0 0 2px color-mix(in srgb, var(--color-brand) 35%, transparent),
     0 8px 20px rgb(26 32 44 / 25%);
 }

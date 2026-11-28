@@ -3,6 +3,7 @@ import { AlertCircle, AtSign, Check, Loader2, LocateFixed, Mail, MapPin } from '
 import clsx from 'clsx'
 import { Avatar } from '../components/Avatar'
 import { AvatarUpload } from '../components/AvatarUpload'
+import { ThemeSwitch } from '../components/ThemeSwitch'
 import { BrandLogo } from '../components/Logo'
 import { Button, Field, inputClass } from '../components/ui'
 import { CATEGORIES, RADIUS_OPTIONS } from '../lib/categories'
@@ -178,6 +179,9 @@ export function Auth() {
 
   return (
     <div className="app-bg min-h-dvh px-4 py-8 sm:px-6">
+      <div className="fixed bottom-4 right-4 z-50 lg:bottom-6 lg:right-8">
+        <ThemeSwitch direction="up" />
+      </div>
       <div className="mx-auto grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[1fr_460px] lg:gap-12">
         <section className="hidden lg:block">
           <div className="flex items-center gap-3">
