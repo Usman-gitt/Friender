@@ -6,6 +6,7 @@ from .views import (
     LoginView,
     LogoutView,
     MeView,
+    PeopleMetView,
     RegisterView,
     UserDetailView,
     UserLikeView,
@@ -18,6 +19,7 @@ urlpatterns = [
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="me"),
     path("me/achievements/", AchievementsView.as_view(), name="my-achievements"),
+    path("me/people/", PeopleMetView.as_view(), name="my-people"),
     path("users/<uuid:user_id>/", UserDetailView.as_view(), name="user-detail"),
     path("users/<uuid:user_id>/like/", UserLikeView.as_view(), name="user-like"),
 ]

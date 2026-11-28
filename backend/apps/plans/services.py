@@ -100,8 +100,39 @@ def joined_count(plan: Plan) -> int:
 
 
 def has_finished(plan: Plan) -> bool:
-    """True once the plan's end time has passed, even before Celery sweeps it."""
+    """True once the plan's end time has passed, even before the host confirms."""
     return timezone.now() >= plan.starts_at + timedelta(minutes=plan.duration_min)
+
+
+def has_started(plan: Plan, now=None) -> bool:
+    """True when an unresolved plan's meeting time has arrived."""
+    now = now or timezone.now()
+    if plan.status not in (PlanStatus.OPEN, PlanStatus.FULL):
+        return False
+    return plan.starts_at <= now
+
+
+def needs_outcome(plan: Plan, now=None) -> bool:
+    """True when the host should confirm what happened to a started plan.
+
+    The question appears once the meeting time has passed and stays until the
+    host answers, unless they chose "still on" (which snoozes it for a day).
+    """
+    now = now or timezone.now()
+    if plan.status not in (PlanStatus.OPEN, PlanStatus.FULL):
+        return False
+    if plan.starts_at > now:
+        return False
+    snoozed_until = plan.host_prompt_snoozed_until
+    return snoozed_until is None or snoozed_until <= now
+
+
+def hosting_queryset(viewer, origin: Point | None = None):
+    """Everything the host still has to resolve, past or upcoming."""
+    return base_queryset(viewer, origin).filter(
+        host=viewer,
+        status__in=[PlanStatus.OPEN, PlanStatus.FULL],
+    )
 
 
 def sync_plan_status(plan: Plan) -> int:

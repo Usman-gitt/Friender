@@ -170,11 +170,11 @@ milestones each (targets 5/250/1,000/10,000/100,000 messages,
 Counters only include real activity:
 
 - `messagesSent` — messages the user posted in plan group chats.
-- `eventsHosted` — plans they host with `status=completed`, or still
-  `open`/`full` but past their end time. Cancelled plans never count.
-- `eventsJoined` — memberships with `status=joined` on those same finished
-  plans. Hosts are not counted, and `left`, `pending`, `waitlisted` and
-  `declined` memberships never count.
+- `eventsHosted` — plans they host that the host confirmed as `completed`.
+  Cancelled plans and plans still waiting for a host check-in never count.
+- `eventsJoined` — memberships with `status=joined` on those same confirmed
+  `completed` plans. Hosts are not counted, and `left`, `pending`,
+  `waitlisted` and `declined` memberships never count.
 - `likesReceived` — unique members who liked the profile.
 - `profileViews` — distinct members who opened the public profile. Repeat
   views refresh the timestamp but do not inflate the count, and viewing your
@@ -212,6 +212,31 @@ new state and the profile's total:
 ```
 
 Liking your own profile is a `400` validation error.
+
+### GET `/api/me/people/`
+
+People the member shared a **confirmed completed** event with — the social
+counterpart of the achievements counters. The host of a plan the member joined
+counts, and joined members of a plan the member hosted count; the member
+themselves, pending/left memberships and cancelled or unconfirmed events never
+appear. Ordered by most shared events, then most recent.
+
+```json
+{
+  "people": [
+    {
+      "id": "88888888-8888-4888-8888-888888888888",
+      "handle": "kuba.runs",
+      "displayName": "Kuba",
+      "avatarEmoji": "🥾",
+      "avatarColor": "from-[#38a169] to-[#2f855a]",
+      "sharedEvents": 2,
+      "lastSharedAt": "2026-10-25T06:00:00Z",
+      "likedByMe": false
+    }
+  ]
+}
+```
 
 ### GET `/api/categories/`
 
@@ -356,9 +381,11 @@ finished) plan, busiest first. Used by the Discover city picker:
 Validation: title 3–70 characters, `startsAt` in the future,
 `2 <= maxPeople <= 50`, `15 <= durationMin <= 720`, `city` and `country`
 required, `joinPolicy` one of `open` or `approval`, and at most **3 open plans
-per host**. `placeLabel` defaults to `areaLabel`, then `city`, then
-`"Meeting point"`. Returns `201` with the full plan detail object (including
-`members`). The host is added as the first member automatically.
+per host**. Plans whose end time has passed stop counting against the limit:
+they are only waiting for the host to confirm what happened. `placeLabel`
+defaults to `areaLabel`, then `city`, then `"Meeting point"`. Returns `201`
+with the full plan detail object (including `members`). The host is added as
+the first member automatically.
 
 `lat`/`lng` must come from the map picker in the client; the coordinates are
 stored exactly and only ever returned to the host.
@@ -398,6 +425,8 @@ neighbourhood name, with the exact address blanked out:
   "joined": true,
   "hosting": false,
   "requestPending": false,
+  "needsOutcome": false,
+  "hasStarted": false,
   "host": {
     "id": "88888888-8888-4888-8888-888888888888",
     "handle": "kuba.runs",
@@ -435,6 +464,54 @@ applicants (each with `id`, `handle`, `displayName`, avatar fields, `role`,
 `joinRequests: []` and `pendingCount: 0`.
 
 A cancelled plan returns `404 plan_not_found`.
+
+Two host-check-in flags are computed, never stored:
+
+- `hasStarted` — the plan is still `open`/`full` and its meeting time has
+  arrived, so the host can report an outcome. Completed and cancelled plans
+  are always `false`.
+- `needsOutcome` — `hasStarted` and the host has not answered yet, or the
+  24-hour "still on" snooze has expired. This is what triggers the prompt.
+
+### POST `/api/plans/{id}/outcome/`
+
+Host-only. Records what actually happened to a started event:
+
+```json
+{ "outcome": "completed" }
+```
+
+`outcome` must be `completed`, `cancelled` or `ongoing`. Returns:
+
+```json
+{ "id": "a0000000-0000-4000-8000-000000000001", "status": "completed", "needsOutcome": false }
+```
+
+- `completed` — sets `status = "completed"`. Every joined member (and the host)
+  gains one completed event, which feeds achievements and `/api/me/people/`.
+- `cancelled` — sets `status = "cancelled"`. Nobody gets credit.
+- `ongoing` — leaves the plan `open`/`full` and hides the prompt for 24 hours
+  (`hostPromptSnoozedUntil`). The host can still report an outcome from the
+  plan card or detail page before then.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | — | Unknown `outcome`, or `completed`/`ongoing` before the start time |
+| `403` | `not_plan_host` | Viewer is not the host |
+| `404` | `plan_not_found` | Missing plan |
+| `409` | `plan_not_active` | Plan is already completed or cancelled |
+
+### GET `/api/me/plans/prompt/`
+
+Returns the next hosted event that needs a host check-in, soonest first, or
+`{ "plan": null }` when there is nothing to ask:
+
+```json
+{ "plan": { "...same card shape..." } }
+```
+
+The prompt is never automatic: plans stay `open`/`full` after their meeting
+time until the host answers, and nothing is credited until then.
 
 ### POST `/api/plans/{id}/join/`
 
@@ -509,9 +586,11 @@ Host-only cancellation. Sets `status = "cancelled"` and returns `204`.
 
 Returns `{ "plans": [ ...same card shape... ] }`, soonest first:
 
-- `going` — plans the viewer has joined.
-- `requested` — plans where the viewer has a pending join request.
-- `hosting` — plans the viewer hosts.
+- `going` — upcoming plans the viewer has joined.
+- `requested` — upcoming plans where the viewer has a pending join request.
+- `hosting` — every unresolved plan the viewer hosts, including past events
+  that still need a host check-in. Plans with `needsOutcome: true` come first,
+  then the rest by start time.
 
 ## Chat
 
@@ -610,6 +689,7 @@ Envelope notes:
 | `GET /api/me/achievements/` | `apps.accounts.views.AchievementsView` |
 | `GET /api/users/{id}/` | `apps.accounts.views.UserDetailView` |
 | `POST /api/users/{id}/like/` | `apps.accounts.views.UserLikeView` |
+| `GET /api/me/people/` | `apps.accounts.views.PeopleMetView` |
 | `GET /api/categories/` | `apps.catalog.views.CategoryListView` |
 | `GET /api/plans/nearby/` | `apps.plans.views.NearbyPlansView` |
 | `GET /api/plans/cities/` | `apps.plans.views.PlanCitiesView` |
@@ -617,6 +697,8 @@ Envelope notes:
 | `GET/DELETE /api/plans/{id}/` | `apps.plans.views.PlanDetailView` |
 | `POST/DELETE /api/plans/{id}/join/` | `apps.plans.views.PlanJoinView` |
 | `POST /api/plans/{id}/requests/{user_id}/` | `apps.plans.views.PlanRequestDecisionView` |
+| `POST /api/plans/{id}/outcome/` | `apps.plans.views.PlanOutcomeView` |
+| `GET /api/me/plans/prompt/` | `apps.plans.views.PlanPromptView` |
 | `GET /api/me/plans/` | `apps.plans.views.MyPlansView` |
 | `GET/POST /api/plans/{id}/messages/` | `apps.chat.views.PlanMessagesView` |
 | `WS /ws/plans/{id}/` | `apps.chat.consumers.PlanChatConsumer` |

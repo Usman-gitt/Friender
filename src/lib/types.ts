@@ -95,6 +95,18 @@ export interface AchievementsResponse {
   categories: AchievementCategory[]
 }
 
+/** What a host can say about an event whose meeting time has passed. */
+export type PlanOutcome = 'completed' | 'cancelled' | 'ongoing'
+
+/** Someone the member shared a confirmed event with. */
+export interface PeopleMetPerson extends UserSummary {
+  /** How many confirmed events you were both at. */
+  sharedEvents: number
+  /** Start time of the most recent shared event. */
+  lastSharedAt: string
+  likedByMe: boolean
+}
+
 export interface PlanMember extends UserSummary {
   role: 'host' | 'member'
   status?: 'pending' | 'joined' | 'waitlisted' | 'declined' | 'left'
@@ -140,6 +152,10 @@ export interface Plan {
   joined: boolean
   hosting: boolean
   requestPending: boolean
+  /** The host still has to say whether a started event happened. */
+  needsOutcome: boolean
+  /** The meeting time has passed and the event is still unresolved. */
+  hasStarted: boolean
   host: UserSummary
   membersPreview: UserSummary[]
 }

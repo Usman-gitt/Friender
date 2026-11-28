@@ -2,16 +2,27 @@ import { useState, type MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, Clock, MapPin, Users } from 'lucide-react'
 import clsx from 'clsx'
-import type { Plan } from '../lib/types'
+import type { Plan, PlanOutcome } from '../lib/types'
 import { categoryById } from '../lib/categories'
 import { formatDistance, formatDuration, formatPlanTime } from '../lib/format'
 import { useApp } from '../lib/store'
 import { Avatar, AvatarStack } from './Avatar'
 
-export function PlanCard({ plan }: { plan: Plan }) {
+export function PlanCard({
+  plan,
+  hostActions = false,
+  highlight = false,
+}: {
+  plan: Plan
+  /** Show the "did this happen?" controls for a started, unconfirmed event. */
+  hostActions?: boolean
+  highlight?: boolean
+}) {
   const navigate = useNavigate()
-  const { joinPlan, leavePlan } = useApp()
+  const { joinPlan, leavePlan, confirmPlanOutcome } = useApp()
   const [busy, setBusy] = useState(false)
+  const [outcomeBusy, setOutcomeBusy] = useState<PlanOutcome | null>(null)
+  const [confirmCancel, setConfirmCancel] = useState(false)
 
   const category = categoryById(plan.categoryId)
   const fillPct = Math.min(100, Math.round((plan.memberCount / plan.maxPeople) * 100))
@@ -26,10 +37,22 @@ export function PlanCard({ plan }: { plan: Plan }) {
     setBusy(false)
   }
 
+  async function answerOutcome(outcome: PlanOutcome) {
+    if (outcomeBusy) return
+    setOutcomeBusy(outcome)
+    await confirmPlanOutcome(plan.id, outcome)
+    setOutcomeBusy(null)
+    setConfirmCancel(false)
+  }
+
   return (
     <article
+      id={`plan-${plan.id}`}
       onClick={() => navigate(`/plan/${plan.id}`)}
-      className="card card-interactive press group relative cursor-pointer overflow-hidden p-4"
+      className={clsx(
+        'card card-interactive press group relative cursor-pointer overflow-hidden p-4',
+        highlight && 'ring-2 ring-brand ring-offset-2 ring-offset-bg',
+      )}
     >
       <div
         aria-hidden="true"
@@ -158,6 +181,64 @@ export function PlanCard({ plan }: { plan: Plan }) {
           style={{ width: `${fillPct}%` }}
         />
       </div>
+
+      {hostActions && plan.hosting && plan.hasStarted ? (
+        <div
+          className="relative mt-3 rounded-xl border border-brand/25 bg-brand/5 p-2.5"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-brand">
+            Did this event happen?
+          </p>
+
+          {confirmCancel ? (
+            <div className="mt-2 flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setConfirmCancel(false)}
+                className="press flex-1 rounded-lg border border-line bg-card px-2 py-1.5 text-[10.5px] font-bold text-ink hover:border-disabled"
+              >
+                Keep event
+              </button>
+              <button
+                type="button"
+                onClick={() => void answerOutcome('cancelled')}
+                disabled={outcomeBusy !== null}
+                className="press flex-1 rounded-lg border border-danger/30 bg-danger/10 px-2 py-1.5 text-[10.5px] font-bold text-danger disabled:opacity-50"
+              >
+                {outcomeBusy === 'cancelled' ? 'Cancelling…' : 'Yes, cancelled'}
+              </button>
+            </div>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => void answerOutcome('completed')}
+                disabled={outcomeBusy !== null}
+                className="press rounded-lg bg-brand px-2.5 py-1.5 text-[10.5px] font-bold text-white hover:bg-brand-hover disabled:opacity-50"
+              >
+                {outcomeBusy === 'completed' ? 'Saving…' : 'Completed'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void answerOutcome('ongoing')}
+                disabled={outcomeBusy !== null}
+                className="press rounded-lg border border-line bg-card px-2.5 py-1.5 text-[10.5px] font-bold text-ink hover:border-disabled disabled:opacity-50"
+              >
+                {outcomeBusy === 'ongoing' ? 'Saving…' : 'Still on'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmCancel(true)}
+                disabled={outcomeBusy !== null}
+                className="press rounded-lg border border-danger/25 bg-danger/5 px-2.5 py-1.5 text-[10.5px] font-bold text-danger hover:bg-danger/10 disabled:opacity-50"
+              >
+                Cancelled
+              </button>
+            </div>
+          )}
+        </div>
+      ) : null}
     </article>
   )
 }

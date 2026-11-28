@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { CalendarCheck, Compass, LogOut, Plus, User } from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from './Avatar'
+import { CompletionPrompt } from './CompletionPrompt'
 import { Logo } from './Logo'
 import { Toast } from './Toast'
 import { useApp } from '../lib/store'
@@ -89,6 +90,7 @@ export function AppShell() {
       </main>
 
       <Toast />
+      <CompletionPrompt />
     </div>
   )
 }

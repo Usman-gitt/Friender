@@ -9,6 +9,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from .achievements import achievements_for
 from .models import ProfileLike, ProfileView, User
+from .people import people_met
 from .serializers import (
     LoginSerializer,
     MeUpdateSerializer,
@@ -90,6 +91,13 @@ class AchievementsView(APIView):
 
     def get(self, request):
         return Response(achievements_for(request.user))
+
+
+class PeopleMetView(APIView):
+    """GET /api/me/people/ — members from your confirmed events."""
+
+    def get(self, request):
+        return Response({"people": people_met(request.user)})
 
 
 class UserDetailView(APIView):

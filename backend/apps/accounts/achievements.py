@@ -1,13 +1,10 @@
 """Computed achievement definitions and progress for a Friender account.
 
-Achievements are derived from existing activity (messages, completed plans,
-likes and profile views) instead of being stored, so old accounts get their
-history immediately and counts never drift.
+Achievements are derived from existing activity (messages, host-confirmed
+events, likes and profile views) instead of being stored, so old accounts get
+their history immediately and counts never drift.
 """
-from datetime import timedelta
-
-from django.db.models import DateTimeField, ExpressionWrapper, F, Q
-from django.utils import timezone
+from django.db.models import Q
 
 from apps.chat.models import PlanMessage
 from apps.plans.models import MemberRole, MemberStatus, Plan, PlanMember, PlanStatus
@@ -32,7 +29,7 @@ ACHIEVEMENT_CATEGORIES = (
     {
         "id": "hosted",
         "label": "Events hosted",
-        "description": "Plans you hosted and saw through to completion.",
+        "description": "Plans you hosted and confirmed as completed.",
         "stat": "eventsHosted",
         "milestones": (
             (1, "First Host", "Host 1 event and see it through to completion."),
@@ -84,50 +81,20 @@ ACHIEVEMENT_CATEGORIES = (
 )
 
 
-def _plan_ends():
-    return ExpressionWrapper(
-        F("starts_at") + F("duration_min") * timedelta(minutes=1),
-        output_field=DateTimeField(),
-    )
-
-
-def _membership_plan_ends():
-    return ExpressionWrapper(
-        F("plan__starts_at") + F("plan__duration_min") * timedelta(minutes=1),
-        output_field=DateTimeField(),
-    )
-
-
 def user_stats(user) -> dict:
-    """Live counters behind the five achievement categories."""
-    now = timezone.now()
+    """Live counters behind the five achievement categories.
 
-    hosted = (
-        Plan.objects.annotate(ends_at=_plan_ends())
-        .filter(host=user)
-        .filter(
-            Q(status=PlanStatus.COMPLETED)
-            | Q(status__in=[PlanStatus.OPEN, PlanStatus.FULL], ends_at__lte=now)
-        )
-        .count()
-    )
+    Events only count once the host has confirmed them as completed, so the
+    numbers match what actually happened.
+    """
+    hosted = Plan.objects.filter(host=user, status=PlanStatus.COMPLETED).count()
 
-    joined = (
-        PlanMember.objects.annotate(plan_ends=_membership_plan_ends())
-        .filter(
-            user=user,
-            role=MemberRole.MEMBER,
-            status=MemberStatus.JOINED,
-        )
-        .filter(
-            Q(plan__status=PlanStatus.COMPLETED)
-            | Q(
-                plan__status__in=[PlanStatus.OPEN, PlanStatus.FULL],
-                plan_ends__lte=now,
-            )
-        )
-        .count()
-    )
+    joined = PlanMember.objects.filter(
+        user=user,
+        role=MemberRole.MEMBER,
+        status=MemberStatus.JOINED,
+        plan__status=PlanStatus.COMPLETED,
+    ).count()
 
     return {
         "messagesSent": PlanMessage.objects.filter(author=user).count(),

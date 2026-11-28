@@ -37,11 +37,19 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
   there are no direct messages.
 - **Profiles** — display name, handle, bio, avatar, interests, and location.
   Any member's profile can be opened from a plan, liked once, and shows public
-  like and distinct-view counts.
+  like and distinct-view counts. A left-side nav on your own profile jumps to
+  your details, achievements, and the people you have met.
+- **People you've met** — a profile section listing everyone you shared a
+  host-confirmed event with, how many events you were both at, and a one-tap
+  like for their profile.
 - **Achievements** — 25 milestones across five categories (messages sent,
   events hosted, events joined, profile likes, profile views), each shown
   unlocked or locked with the exact target. Progress is computed from real
   activity, so existing accounts start with their history already counted.
+  Hosted/joined events count only once the host confirms the event happened.
+- **Host check-in** — when an event's meeting time passes, the host is asked
+  whether it was completed, cancelled, or still ongoing. Confirming completion
+  credits every participant; “still on” hides the question for 24 hours.
 - **Poland-focused** — Warsaw is the default city and the copy is written around
   real neighbourhoods and activities.
 - **Responsive UI** — mobile-first layout with a light palette and accessible
@@ -56,7 +64,7 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 | Auth | JWT access/refresh tokens (`djangorestframework-simplejwt`) |
 | Real-time messaging | Django Channels, Daphne, Redis |
 | Database | PostgreSQL 16 + PostGIS |
-| Background jobs | Celery + Redis |
+| Background jobs | Celery + Redis (worker kept warm; no scheduled jobs yet) |
 | Maps | Leaflet / React-Leaflet + OpenStreetMap tiles |
 | Geocoding | Nominatim reverse geocoding (cached, throttled) |
 
@@ -71,7 +79,7 @@ backend/                    Django project
   friender/                 settings, ASGI, Celery, URL root
   apps/accounts/            custom user, registration, JWT login, profile
   apps/catalog/             activity categories
-  apps/plans/               plans, join/leave, nearby feed, Celery task
+  apps/plans/               plans, join/leave, nearby feed, host check-in
   apps/chat/                plan group chat over Channels + Redis
 db/                         reference SQL from the first prototype
 docs/API_CONTRACT.md        HTTP + WebSocket API contract
@@ -198,6 +206,7 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `GET` | `/api/me/achievements/` | All achievements with live progress |
 | `GET` | `/api/users/{id}/` | Public profile (records a distinct view) |
 | `POST` | `/api/users/{id}/like/` | Toggle a like on another profile |
+| `GET` | `/api/me/people/` | People you shared a confirmed event with |
 | `GET` | `/api/categories/` | Activity catalogue |
 | `GET` | `/api/plans/nearby/` | Radius feed, or `?city=&country=` for city browsing |
 | `GET` | `/api/plans/cities/` | Upcoming plan counts per city |
@@ -205,6 +214,8 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `GET/DELETE` | `/api/plans/{id}/` | Plan detail / host cancels |
 | `POST/DELETE` | `/api/plans/{id}/join/` | Join, ask to join, leave or cancel a request |
 | `POST` | `/api/plans/{id}/requests/{user_id}/` | Host approves or declines an applicant |
+| `POST` | `/api/plans/{id}/outcome/` | Host marks a started event completed/cancelled/ongoing |
+| `GET` | `/api/me/plans/prompt/` | Next hosted event that needs a host check-in |
 | `GET` | `/api/me/plans/?role=going\|requested\|hosting` | Plans for the current user |
 | `GET/POST` | `/api/plans/{id}/messages/` | Chat history / fallback send |
 | `WS` | `/ws/plans/{id}/?token=<access>` | Real-time plan chat |
@@ -256,8 +267,12 @@ sent.
 - Map tiles and reverse geocoding use OpenStreetMap/Nominatim, so those screens
   need an internet connection. Address lookups are cached for about 10 m and
   throttled to roughly one request per second.
-- A host may have at most three open plans.
-- Celery beat marks finished plans as `completed` every five minutes.
+- A host may have at most three open plans. Plans whose end time has passed
+  stop counting against the limit while they wait for a host check-in.
+- Nothing is completed automatically. After the meeting time, the host confirms
+  the event as completed, cancelled, or still ongoing; “still on” snoozes the
+  question for 24 hours. Only host-confirmed completed events count towards
+  achievements and the “People you've met” list.
 
 ## Development checks
 

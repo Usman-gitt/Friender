@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { EmptyState, PageHeader } from '../components/EmptyState'
 import { PlanCard } from '../components/PlanCard'
@@ -9,10 +9,28 @@ import type { Plan } from '../lib/types'
 
 type Tab = 'going' | 'requested' | 'hosting'
 
+interface MyPlansState {
+  tab?: Tab
+  highlightPlanId?: string
+}
+
 export function MyPlans() {
   const { me, plansVersion, notify } = useApp()
   const navigate = useNavigate()
-  const [tab, setTab] = useState<Tab>('going')
+  const location = useLocation()
+  const state = (location.state as MyPlansState | null) ?? null
+  const highlightId = state?.highlightPlanId ?? null
+
+  const [tab, setTab] = useState<Tab>(() =>
+    state?.tab === 'hosting' || state?.tab === 'requested' ? state.tab : 'going',
+  )
+  // The completion prompt can navigate here while this page is already open,
+  // so adopt the requested tab during render instead of remounting the page.
+  const [appliedNav, setAppliedNav] = useState(location.key)
+  if (location.key !== appliedNav) {
+    setAppliedNav(location.key)
+    setTab(state?.tab ?? 'going')
+  }
   const [going, setGoing] = useState<Plan[]>([])
   const [requested, setRequested] = useState<Plan[]>([])
   const [hosting, setHosting] = useState<Plan[]>([])
@@ -44,14 +62,44 @@ export function MyPlans() {
     }
   }, [me, plansVersion, notify])
 
+  useEffect(() => {
+    if (!highlightId || loading) return
+    const node = document.getElementById(`plan-${highlightId}`)
+    node?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [highlightId, loading, tab])
+
   if (!me) return null
 
   const plans = tab === 'going' ? going : tab === 'requested' ? requested : hosting
   const pendingTotal = requested.length
+  const needsConfirmation = hosting.filter((plan) => plan.needsOutcome).length
 
   return (
     <div>
       <PageHeader title="Your plans" subtitle="Everything you joined, asked for, or hosted." />
+
+      {needsConfirmation > 0 ? (
+        <button
+          type="button"
+          onClick={() => setTab('hosting')}
+          className="press mt-4 flex w-full items-start gap-2.5 rounded-xl border border-brand/25 bg-brand/5 p-3 text-left"
+        >
+          <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand/15 text-[11px] font-bold text-brand">
+            {needsConfirmation}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[12px] font-bold text-ink">
+              {needsConfirmation === 1
+                ? 'One event needs a quick confirmation'
+                : `${needsConfirmation} events need a quick confirmation`}
+            </span>
+            <span className="block text-[10.5px] leading-relaxed text-muted">
+              Tell us whether each one happened so everyone gets the right credit.
+              Tap to review them under Hosting.
+            </span>
+          </span>
+        </button>
+      ) : null}
 
       <div className="mt-5 inline-flex gap-1 rounded-xl border border-line bg-input p-1">
         {(
@@ -103,7 +151,12 @@ export function MyPlans() {
         ) : plans.length > 0 ? (
           <div className="grid gap-3 md:grid-cols-2">
             {plans.map((plan) => (
-              <PlanCard key={plan.id} plan={plan} />
+              <PlanCard
+                key={plan.id}
+                plan={plan}
+                hostActions={tab === 'hosting'}
+                highlight={plan.id === highlightId}
+              />
             ))}
           </div>
         ) : tab === 'going' ? (

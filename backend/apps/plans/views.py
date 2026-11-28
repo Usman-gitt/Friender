@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 from django.contrib.gis.geos import Point
 from django.contrib.gis.measure import D
 from django.db import transaction
+from django.db.models import DateTimeField, ExpressionWrapper, F
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
@@ -16,7 +19,15 @@ from .serializers import (
     PlanDetailSerializer,
     PlanMemberSerializer,
 )
-from .services import base_queryset, city_options, has_finished, sync_plan_status, upcoming_queryset
+from .services import (
+    base_queryset,
+    city_options,
+    has_finished,
+    hosting_queryset,
+    needs_outcome,
+    sync_plan_status,
+    upcoming_queryset,
+)
 
 MAX_OPEN_PLANS_PER_HOST = 3
 DEFAULT_LIMIT = 50
@@ -132,10 +143,22 @@ class PlanListCreateView(APIView):
         with transaction.atomic():
             # Serialise plan creation for this host without locking the plans table.
             User.objects.select_for_update().get(pk=request.user.pk)
-            open_plans = Plan.objects.filter(
-                host=request.user,
-                status__in=[PlanStatus.OPEN, PlanStatus.FULL],
-            ).count()
+            # Plans whose time has passed no longer count against the limit:
+            # they only wait for the host to confirm the outcome.
+            open_plans = (
+                Plan.objects.filter(
+                    host=request.user,
+                    status__in=[PlanStatus.OPEN, PlanStatus.FULL],
+                )
+                .annotate(
+                    ends_at=ExpressionWrapper(
+                        F("starts_at") + F("duration_min") * timedelta(minutes=1),
+                        output_field=DateTimeField(),
+                    )
+                )
+                .filter(ends_at__gt=timezone.now())
+                .count()
+            )
             if open_plans >= MAX_OPEN_PLANS_PER_HOST:
                 raise Conflict(
                     f"You can only have {MAX_OPEN_PLANS_PER_HOST} open plans at a time.",
@@ -404,6 +427,89 @@ class PlanRequestDecisionView(APIView):
         )
 
 
+class PlanOutcomeView(APIView):
+    """POST /api/plans/<id>/outcome/ — the host confirms what happened.
+
+    `completed` gives every participant credit for the event, `cancelled`
+    closes it without credit, and `ongoing` hides the question for 24 hours.
+    """
+
+    OUTCOMES = {"completed", "cancelled", "ongoing"}
+
+    def post(self, request, pk):
+        outcome = request.data.get("outcome")
+        if outcome not in self.OUTCOMES:
+            raise ValidationError(
+                {"outcome": "outcome must be 'completed', 'cancelled' or 'ongoing'."}
+            )
+
+        with transaction.atomic():
+            try:
+                plan = Plan.objects.select_for_update().get(pk=pk)
+            except Plan.DoesNotExist:
+                raise NotFound("Plan not found", code="plan_not_found")
+
+            if plan.host_id != request.user.id:
+                raise PermissionDenied(
+                    "Only the host can confirm this event",
+                    code="not_plan_host",
+                )
+            if plan.status not in (PlanStatus.OPEN, PlanStatus.FULL):
+                raise Conflict("This plan is no longer active", code="plan_not_active")
+
+            now = timezone.now()
+            if outcome == "ongoing":
+                if plan.starts_at > now:
+                    raise ValidationError(
+                        {"outcome": "This event has not started yet."}
+                    )
+                plan.host_prompt_snoozed_until = now + timedelta(hours=24)
+                plan.save(update_fields=["host_prompt_snoozed_until", "updated_at"])
+            elif outcome == "completed":
+                if plan.starts_at > now:
+                    raise ValidationError(
+                        {"outcome": "You can only confirm an event once it has started."}
+                    )
+                plan.status = PlanStatus.COMPLETED
+                plan.host_prompt_snoozed_until = None
+                plan.save(update_fields=["status", "host_prompt_snoozed_until", "updated_at"])
+            else:
+                plan.status = PlanStatus.CANCELLED
+                plan.host_prompt_snoozed_until = None
+                plan.save(update_fields=["status", "host_prompt_snoozed_until", "updated_at"])
+
+        return Response(
+            {
+                "id": str(plan.id),
+                "status": plan.status,
+                "needsOutcome": False,
+            }
+        )
+
+
+class PlanPromptView(APIView):
+    """GET /api/me/plans/prompt/ — the next hosted event that needs an answer."""
+
+    def get(self, request):
+        now = timezone.now()
+        plan = (
+            hosting_queryset(request.user, request.user.location)
+            .filter(starts_at__lte=now)
+            .order_by("starts_at")
+            .first()
+        )
+        if plan is None or not needs_outcome(plan, now):
+            return Response({"plan": None})
+        return Response(
+            {
+                "plan": PlanCardSerializer(
+                    plan,
+                    context={"request": request, "viewer": request.user},
+                ).data
+            }
+        )
+
+
 class MyPlansView(APIView):
     """GET /api/me/plans/?role=going|hosting."""
 
@@ -414,27 +520,33 @@ class MyPlansView(APIView):
                 {"role": "role must be 'going', 'hosting', or 'requested'."}
             )
 
-        queryset = upcoming_queryset(request.user, request.user.location)
-
         if role == "hosting":
-            queryset = queryset.filter(host=request.user)
-        elif role == "requested":
-            requested_plan_ids = PlanMember.objects.filter(
-                user=request.user,
-                status=MemberStatus.PENDING,
-            ).values("plan_id")
-            queryset = queryset.filter(pk__in=requested_plan_ids).exclude(
-                host=request.user
+            # Past events stay here until the host confirms what happened.
+            plans = list(
+                hosting_queryset(request.user, request.user.location).order_by("starts_at")
             )
+            now = timezone.now()
+            plans.sort(key=lambda plan: (0 if needs_outcome(plan, now) else 1, plan.starts_at))
         else:
-            joined_plan_ids = PlanMember.objects.filter(
-                user=request.user,
-                status=MemberStatus.JOINED,
-            ).values("plan_id")
-            queryset = queryset.filter(pk__in=joined_plan_ids).exclude(host=request.user)
+            queryset = upcoming_queryset(request.user, request.user.location)
+            if role == "requested":
+                requested_plan_ids = PlanMember.objects.filter(
+                    user=request.user,
+                    status=MemberStatus.PENDING,
+                ).values("plan_id")
+                queryset = queryset.filter(pk__in=requested_plan_ids).exclude(
+                    host=request.user
+                )
+            else:
+                joined_plan_ids = PlanMember.objects.filter(
+                    user=request.user,
+                    status=MemberStatus.JOINED,
+                ).values("plan_id")
+                queryset = queryset.filter(pk__in=joined_plan_ids).exclude(host=request.user)
+            plans = list(queryset.order_by("starts_at"))
 
         serializer = PlanCardSerializer(
-            queryset.order_by("starts_at"),
+            plans,
             many=True,
             context={"request": request, "viewer": request.user},
         )

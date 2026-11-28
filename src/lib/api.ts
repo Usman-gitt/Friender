@@ -6,6 +6,8 @@ import type {
   Plan,
   PlanDetail,
   PlanMessage,
+  PlanOutcome,
+  PeopleMetPerson,
   PublicUser,
   RegisterInput,
   UpdateProfileInput,
@@ -278,6 +280,11 @@ export const api = {
     })
   },
 
+  async peopleMet(): Promise<PeopleMetPerson[]> {
+    const data = await request<{ people: PeopleMetPerson[] }>('/me/people/')
+    return data.people
+  },
+
   // ------------------------------------------------------------ plans ---
 
   async nearbyPlans(params: {
@@ -307,6 +314,21 @@ export const api = {
   async myPlans(role: 'going' | 'hosting' | 'requested'): Promise<Plan[]> {
     const data = await request<{ plans: Plan[] }>(`/me/plans/?role=${role}`)
     return data.plans
+  },
+
+  async planPrompt(): Promise<Plan | null> {
+    const data = await request<{ plan: Plan | null }>('/me/plans/prompt/')
+    return data.plan
+  },
+
+  setPlanOutcome(
+    id: string,
+    outcome: PlanOutcome,
+  ): Promise<{ id: string; status: string; needsOutcome: boolean }> {
+    return request(`/plans/${id}/outcome/`, {
+      method: 'POST',
+      body: { outcome },
+    })
   },
 
   plan(id: string): Promise<PlanDetail> {

@@ -13,6 +13,7 @@ import { DEMO_CENTER } from './geo'
 import type {
   CreatePlanInput,
   PlanDetail,
+  PlanOutcome,
   Point,
   RegisterInput,
   UpdateProfileInput,
@@ -55,6 +56,7 @@ interface AppContextValue {
     action: 'approve' | 'decline',
   ) => Promise<boolean>
   cancelPlan: (planId: string) => Promise<boolean>
+  confirmPlanOutcome: (planId: string, outcome: PlanOutcome) => Promise<boolean>
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -309,6 +311,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [bumpPlans, notify],
   )
 
+  const confirmPlanOutcome = useCallback(
+    async (planId: string, outcome: PlanOutcome) => {
+      try {
+        await api.setPlanOutcome(planId, outcome)
+        bumpPlans()
+        notify(
+          outcome === 'completed'
+            ? 'Event marked as completed — everyone who joined gets credit 🎉'
+            : outcome === 'cancelled'
+              ? 'Event marked as cancelled'
+              : 'We will ask again in 24 hours',
+        )
+        return true
+      } catch (error) {
+        notify(messageOf(error, 'Could not update the event'), 'error')
+        return false
+      }
+    },
+    [bumpPlans, notify],
+  )
+
   const center = useMemo<Point>(
     () =>
       me && me.lat !== null && me.lng !== null
@@ -334,6 +357,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       leavePlan,
       decideJoinRequest,
       cancelPlan,
+      confirmPlanOutcome,
     }),
     [
       status,
@@ -351,6 +375,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       leavePlan,
       decideJoinRequest,
       cancelPlan,
+      confirmPlanOutcome,
     ],
   )
 

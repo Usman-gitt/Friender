@@ -8,6 +8,7 @@ from apps.accounts.serializers import UserSummarySerializer
 from apps.catalog.models import Category
 
 from .models import JoinPolicy, MemberStatus, Plan, PlanMember
+from .services import has_started, needs_outcome
 
 
 def approximate_point(plan: Plan) -> Point:
@@ -46,6 +47,8 @@ class PlanCardSerializer(serializers.ModelSerializer):
     joined = serializers.BooleanField(read_only=True)
     hosting = serializers.BooleanField(read_only=True)
     requestPending = serializers.SerializerMethodField()
+    needsOutcome = serializers.SerializerMethodField()
+    hasStarted = serializers.SerializerMethodField()
     host = UserSummarySerializer(read_only=True)
     membersPreview = serializers.SerializerMethodField()
 
@@ -79,6 +82,8 @@ class PlanCardSerializer(serializers.ModelSerializer):
             "joined",
             "hosting",
             "requestPending",
+            "needsOutcome",
+            "hasStarted",
             "host",
             "membersPreview",
         )
@@ -164,6 +169,12 @@ class PlanCardSerializer(serializers.ModelSerializer):
             user=viewer,
             status=MemberStatus.PENDING,
         ).exists()
+
+    def get_needsOutcome(self, obj: Plan) -> bool:
+        return needs_outcome(obj)
+
+    def get_hasStarted(self, obj: Plan) -> bool:
+        return has_started(obj)
 
     def get_membersPreview(self, obj: Plan):
         """A few avatars for the plan card, joined first."""

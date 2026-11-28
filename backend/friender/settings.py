@@ -203,12 +203,9 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TIMEZONE = TIME_ZONE
-CELERY_BEAT_SCHEDULE = {
-    "mark-completed-plans": {
-        "task": "apps.plans.tasks.mark_completed_plans",
-        "schedule": 300.0,
-    },
-}
+# Plans are no longer swept to "completed" automatically: the host confirms the
+# outcome, which is what makes achievements and "people you met" trustworthy.
+CELERY_BEAT_SCHEDULE = {}
 
 # --------------------------------------------------------------- security ---
 

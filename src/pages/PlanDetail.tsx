@@ -47,6 +47,7 @@ export function PlanDetail() {
     leavePlan,
     decideJoinRequest,
     cancelPlan,
+    confirmPlanOutcome,
     notify,
   } = useApp()
 
@@ -151,6 +152,18 @@ export function PlanDetail() {
     setRequestBusy(userId)
     await decideJoinRequest(plan.id, userId, action)
     setRequestBusy(null)
+  }
+
+  async function handleOutcome(outcome: 'completed' | 'ongoing') {
+    if (!plan || busy) return
+    setBusy(true)
+    const ok = await confirmPlanOutcome(plan.id, outcome)
+    if (ok && outcome === 'completed') {
+      setPlan({ ...plan, status: 'completed', needsOutcome: false, hasStarted: false })
+    } else if (ok) {
+      setPlan({ ...plan, needsOutcome: false })
+    }
+    setBusy(false)
   }
 
   const whereLabel = exact ? plan.placeLabel || cityLine : approximate ? plan.areaLabel || cityLine : cityLine
@@ -468,6 +481,32 @@ export function PlanDetail() {
               ))}
             </ul>
           )}
+        </section>
+      ) : null}
+
+      {plan.hosting && plan.hasStarted ? (
+        <section className="card mt-4 border-brand/25 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand">
+            Host check-in
+          </p>
+          <p className="mt-1 text-[13px] font-bold text-ink">Did this event happen?</p>
+          <p className="mt-1 text-[10.5px] leading-relaxed text-muted">
+            Confirming as completed gives everyone who joined credit. “Still on”
+            hides the question for 24 hours.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => void handleOutcome('completed')} disabled={busy}>
+              <Check className="h-3.5 w-3.5" /> It happened
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleOutcome('ongoing')}
+              disabled={busy}
+            >
+              <Clock className="h-3.5 w-3.5" /> Still on
+            </Button>
+          </div>
         </section>
       ) : null}
 

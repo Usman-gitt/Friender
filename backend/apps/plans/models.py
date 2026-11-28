@@ -66,6 +66,9 @@ class Plan(models.Model):
         choices=PlanStatus.choices,
         default=PlanStatus.OPEN,
     )
+    # Set when the host answers "still on" in the completion prompt: the
+    # question is hidden until this moment, then asked again.
+    host_prompt_snoozed_until = models.DateTimeField(null=True, blank=True)
     is_demo = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
