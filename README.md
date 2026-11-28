@@ -65,7 +65,8 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **Poland-focused** — Warsaw is the default city and the copy is written around
   real neighbourhoods and activities.
 - **Responsive UI** — mobile-first layout with a light palette and accessible
-  form validation.
+  form validation. Page content is read-only: text selection, copying and
+  dragging are disabled (form fields remain editable).
 
 ## Tech stack
 
