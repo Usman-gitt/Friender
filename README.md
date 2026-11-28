@@ -18,6 +18,9 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **Real accounts** — registration, JWT sign-in, token refresh, and sign-out.
 - **Nearby discovery** — plans are filtered by distance from Warsaw or your GPS
   position, with a configurable discovery radius.
+- **City browsing** — pick any city with upcoming plans to see what is happening
+  there, even when it is far outside your discovery radius (holiday travel).
+  Distances stay measured from your own location.
 - **Map-picked meeting points** — hosts must drop a pin when creating a plan.
   Reverse geocoding turns GPS coordinates into an estimated address instead of
   showing raw latitude/longitude.
@@ -29,7 +32,9 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
   accept and decline actions.
 - **Plans** — create, browse, join, leave, and cancel plans. Hosts can manage
   their own plans and capacity is enforced transactionally.
-- **Group chat** — real-time plan chat over Django Channels and WebSockets.
+- **Group chat** — one real-time room per plan for the host and every joined
+  member, over Django Channels and WebSockets. The host has a visible badge and
+  there are no direct messages.
 - **Profiles** — display name, handle, bio, avatar, interests, and location.
 - **Poland-focused** — Warsaw is the default city and the copy is written around
   real neighbourhoods and activities.
@@ -186,7 +191,8 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `GET/PATCH` | `/api/me/` | Read or update the current profile |
 | `GET` | `/api/users/{id}/` | Public profile |
 | `GET` | `/api/categories/` | Activity catalogue |
-| `GET` | `/api/plans/nearby/` | Distance-limited plan feed |
+| `GET` | `/api/plans/nearby/` | Radius feed, or `?city=&country=` for city browsing |
+| `GET` | `/api/plans/cities/` | Upcoming plan counts per city |
 | `POST` | `/api/plans/` | Create a plan |
 | `GET/DELETE` | `/api/plans/{id}/` | Plan detail / host cancels |
 | `POST/DELETE` | `/api/plans/{id}/join/` | Join, ask to join, leave or cancel a request |

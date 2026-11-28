@@ -16,6 +16,7 @@ def message_payload(message: PlanMessage) -> dict:
     return {
         "id": str(message.id),
         "planId": str(message.plan_id),
+        "authorId": str(message.author_id),
         "body": message.body,
         "createdAt": message.created_at.isoformat(),
         "author": {

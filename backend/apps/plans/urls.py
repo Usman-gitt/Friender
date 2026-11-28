@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     MyPlansView,
     NearbyPlansView,
+    PlanCitiesView,
     PlanDetailView,
     PlanJoinView,
     PlanListCreateView,
@@ -11,6 +12,7 @@ from .views import (
 
 urlpatterns = [
     path("plans/nearby/", NearbyPlansView.as_view(), name="plan-nearby"),
+    path("plans/cities/", PlanCitiesView.as_view(), name="plan-cities"),
     path("plans/", PlanListCreateView.as_view(), name="plan-list-create"),
     path("plans/<uuid:pk>/", PlanDetailView.as_view(), name="plan-detail"),
     path("plans/<uuid:pk>/join/", PlanJoinView.as_view(), name="plan-join"),

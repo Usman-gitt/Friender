@@ -1,8 +1,10 @@
 import type {
+  CityOption,
   CreatePlanInput,
   JoinPlanResult,
   Plan,
   PlanDetail,
+  PlanMessage,
   RegisterInput,
   UpdateProfileInput,
   User,
@@ -266,14 +268,24 @@ export const api = {
     lat: number
     lng: number
     radius: number
+    /** Browse a specific city instead of the radius; distances stay viewer-relative. */
+    city?: string
+    country?: string
   }): Promise<Plan[]> {
     const query = new URLSearchParams({
       lat: String(params.lat),
       lng: String(params.lng),
       radius: String(params.radius),
     })
+    if (params.city) query.set('city', params.city)
+    if (params.country) query.set('country', params.country)
     const data = await request<{ plans: Plan[] }>(`/plans/nearby/?${query}`)
     return data.plans
+  },
+
+  async planCities(): Promise<CityOption[]> {
+    const data = await request<{ cities: CityOption[] }>('/plans/cities/')
+    return data.cities
   },
 
   async myPlans(role: 'going' | 'hosting' | 'requested'): Promise<Plan[]> {
@@ -310,5 +322,21 @@ export const api = {
 
   cancelPlan(id: string): Promise<void> {
     return request<void>(`/plans/${id}/`, { method: 'DELETE' })
+  },
+
+  // ------------------------------------------------------------- chat ---
+
+  async messages(planId: string): Promise<PlanMessage[]> {
+    const data = await request<{ messages: PlanMessage[] }>(
+      `/plans/${planId}/messages/`,
+    )
+    return data.messages
+  },
+
+  sendMessage(planId: string, body: string): Promise<PlanMessage> {
+    return request<PlanMessage>(`/plans/${planId}/messages/`, {
+      method: 'POST',
+      body: { body },
+    })
   },
 }

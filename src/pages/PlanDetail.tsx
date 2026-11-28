@@ -8,6 +8,7 @@ import {
   Loader2,
   Lock,
   MapPin,
+  MessagesSquare,
   Navigation,
   UserCheck,
   Users,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from '../components/Avatar'
+import { PlanChat } from '../components/PlanChat'
 import { PlanLocationMap } from '../components/LocationMap'
 import { Button, IconButton, Pill } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
@@ -372,6 +374,23 @@ export function PlanDetail() {
           ))}
         </ul>
       </section>
+
+      {plan.joined || plan.hosting ? (
+        <PlanChat key={plan.id} plan={plan} />
+      ) : (
+        <section className="card mt-4 p-5">
+          <h2 className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
+            <MessagesSquare className="h-3.5 w-3.5 text-brand" />
+            Group chat
+          </h2>
+          <p className="mt-2 flex items-start gap-2 text-[11.5px] leading-relaxed text-muted">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+            {plan.requestPending
+              ? 'Your request is pending. The group chat opens as soon as the host accepts you.'
+              : 'Join this plan to open the group chat. Every member shares one room — there are no private messages.'}
+          </p>
+        </section>
+      )}
 
       {plan.hosting && plan.joinPolicy === 'approval' ? (
         <section className="card mt-4 p-5">

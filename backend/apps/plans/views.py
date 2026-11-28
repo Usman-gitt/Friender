@@ -16,7 +16,7 @@ from .serializers import (
     PlanDetailSerializer,
     PlanMemberSerializer,
 )
-from .services import base_queryset, has_finished, sync_plan_status, upcoming_queryset
+from .services import base_queryset, city_options, has_finished, sync_plan_status, upcoming_queryset
 
 MAX_OPEN_PLANS_PER_HOST = 3
 DEFAULT_LIMIT = 50
@@ -49,17 +49,16 @@ def _point_from_request(viewer, request) -> Point:
 
 
 class NearbyPlansView(APIView):
-    """GET /api/plans/nearby/ — radius-limited feed, viewer's radius wins."""
+    """GET /api/plans/nearby/ — radius-limited feed, or a city feed.
+
+    Passing `city` (optionally with `country`) browses that city directly and
+    ignores the radius, so someone travelling can find plans far from home.
+    Distances are still measured from the viewer's own location.
+    """
 
     def get(self, request):
         viewer = request.user
         origin = _point_from_request(viewer, request)
-
-        try:
-            requested_radius = int(request.query_params.get("radius", viewer.radius_m))
-        except (TypeError, ValueError):
-            raise ValidationError({"radius": "radius must be an integer number of metres."})
-        radius = max(100, min(requested_radius, viewer.radius_m))
 
         try:
             limit = int(request.query_params.get("limit", DEFAULT_LIMIT))
@@ -67,9 +66,26 @@ class NearbyPlansView(APIView):
             raise ValidationError({"limit": "limit must be an integer."})
         limit = max(1, min(limit, DEFAULT_LIMIT))
 
-        queryset = upcoming_queryset(viewer, origin).filter(
-            location__dwithin=(origin, D(m=radius))
-        )
+        city = (request.query_params.get("city") or "").strip()
+        country = (request.query_params.get("country") or "").strip()
+
+        queryset = upcoming_queryset(viewer, origin)
+        if city or country:
+            if city:
+                queryset = queryset.filter(city__iexact=city)
+            if country:
+                queryset = queryset.filter(country__iexact=country)
+        else:
+            try:
+                requested_radius = int(
+                    request.query_params.get("radius", viewer.radius_m)
+                )
+            except (TypeError, ValueError):
+                raise ValidationError(
+                    {"radius": "radius must be an integer number of metres."}
+                )
+            radius = max(100, min(requested_radius, viewer.radius_m))
+            queryset = queryset.filter(location__dwithin=(origin, D(m=radius)))
 
         category = request.query_params.get("category")
         if category:
@@ -90,6 +106,17 @@ class NearbyPlansView(APIView):
             context={"request": request, "viewer": viewer},
         )
         return Response({"plans": serializer.data, "nextCursor": None})
+
+
+class PlanCitiesView(APIView):
+    """GET /api/plans/cities/ — upcoming plan counts per city, busiest first."""
+
+    def get(self, request):
+        cities = [
+            {"city": row["city"], "country": row["country"], "count": row["count"]}
+            for row in city_options()
+        ]
+        return Response({"cities": cities})
 
 
 class PlanListCreateView(APIView):

@@ -146,10 +146,16 @@ Query parameters:
 | Name | Default | Notes |
 | --- | --- | --- |
 | `lat`, `lng` | viewer location | Optional; the viewer's saved location is used when omitted |
-| `radius` | viewer radius | Clamped to the viewer's own `radiusM`; never larger |
+| `radius` | viewer radius | Clamped to the viewer's own `radiusM`; never larger. Ignored when `city` is set |
+| `city` | all cities | Case-insensitive city name. Browses that city directly, ignoring the radius |
+| `country` | all countries | Optional case-insensitive country filter; usually sent with `city` |
 | `category` | all | Category id such as `hiking` |
 | `sort` | `soonest` | `soonest` or `nearest` |
 | `limit` | `50` | 1–50 |
+
+`city` exists for travel: a viewer can look at plans in a city far outside their
+discovery radius. `distanceM` is still measured from the viewer's own location,
+so cards may show hundreds of kilometres.
 
 ```json
 {
@@ -207,7 +213,8 @@ Query parameters:
 Rules enforced by the API:
 
 1. Only `open`/`full` plans whose end time is still in the future are returned.
-2. The viewer's own discovery radius is the upper bound.
+2. The viewer's own discovery radius is the upper bound, unless a `city` (or
+   `country`) is supplied, in which case the radius is skipped.
 3. `distanceM`, `spotsLeft`, `isFull`, `joined`, `hosting`, `requestPending` and
    `pendingCount` are computed for the viewer, never cached globally.
 4. Location privacy is decided server-side from the viewer's relationship to the
@@ -221,6 +228,23 @@ Rules enforced by the API:
 
    `city` and `country` are always returned. `distanceM` is rounded to 100 m for
    everyone except the host so the exact pin cannot be triangulated.
+
+### GET `/api/plans/cities/`
+
+Cities that currently have at least one upcoming (`open`/`full`, not yet
+finished) plan, busiest first. Used by the Discover city picker:
+
+```json
+{
+  "cities": [
+    { "city": "Warsaw", "country": "Poland", "count": 4 },
+    { "city": "Kraków", "country": "Poland", "count": 1 }
+  ]
+}
+```
+
+`city` + `country` from this response can be passed straight to
+`GET /api/plans/nearby/?city=...&country=...`.
 
 ### POST `/api/plans/`
 
@@ -405,7 +429,10 @@ Returns `{ "plans": [ ...same card shape... ] }`, soonest first:
 
 ## Chat
 
-Every chat operation requires an authenticated user who has joined the plan.
+Every plan has exactly one group room shared by its host and all joined members.
+There are no direct messages. The host is a normal participant with an indicator
+in the UI; use `authorId === plan.hostId` to mark their messages. Every chat
+operation requires an authenticated user who has joined the plan.
 
 ### GET `/api/plans/{id}/messages/`
 
@@ -459,6 +486,7 @@ Server frames:
   "message": {
     "id": "b0000000-0000-4000-8000-000000000001",
     "planId": "a0000000-0000-4000-8000-000000000001",
+    "authorId": "2f3c7e3a-7a0c-4b3f-9f0a-1b2c3d4e5f60",
     "body": "See you there!",
     "createdAt": "2026-10-24T18:31:00Z",
     "author": {
@@ -495,6 +523,7 @@ Envelope notes:
 | `GET/PATCH /api/me/` | `apps.accounts.views.MeView` |
 | `GET /api/categories/` | `apps.catalog.views.CategoryListView` |
 | `GET /api/plans/nearby/` | `apps.plans.views.NearbyPlansView` |
+| `GET /api/plans/cities/` | `apps.plans.views.PlanCitiesView` |
 | `POST /api/plans/` | `apps.plans.views.PlanListCreateView` |
 | `GET/DELETE /api/plans/{id}/` | `apps.plans.views.PlanDetailView` |
 | `POST/DELETE /api/plans/{id}/join/` | `apps.plans.views.PlanJoinView` |

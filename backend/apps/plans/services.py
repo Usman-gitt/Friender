@@ -77,6 +77,24 @@ def upcoming_queryset(viewer, origin: Point | None = None):
     )
 
 
+def city_options():
+    """Cities that currently have upcoming plans, busiest first."""
+    now = timezone.now()
+    return (
+        Plan.objects.filter(status__in=[PlanStatus.OPEN, PlanStatus.FULL])
+        .annotate(
+            ends_at=ExpressionWrapper(
+                F("starts_at") + F("duration_min") * timedelta(minutes=1),
+                output_field=DateTimeField(),
+            )
+        )
+        .filter(ends_at__gt=now)
+        .values("city", "country")
+        .annotate(count=Count("id"))
+        .order_by("-count", "city", "country")
+    )
+
+
 def joined_count(plan: Plan) -> int:
     return plan.members.filter(status=MemberStatus.JOINED).count()
 

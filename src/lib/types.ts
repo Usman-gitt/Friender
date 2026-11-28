@@ -158,3 +158,20 @@ export interface UpdateProfileInput {
   locationLabel?: string
   interests?: CategoryId[]
 }
+
+/** A city that currently has upcoming plans. */
+export interface CityOption {
+  city: string
+  country: string
+  count: number
+}
+
+/** One message in a plan's group chat. */
+export interface PlanMessage {
+  id: string
+  planId: string
+  authorId: string
+  author: UserSummary
+  body: string
+  createdAt: string
+}
