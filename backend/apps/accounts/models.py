@@ -2,12 +2,13 @@ import uuid
 
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
 from django.contrib.gis.db import models as gis_models
-from django.core.validators import RegexValidator
+from django.core.validators import RegexValidator, validate_image_file_extension
 from django.db import models
 from django.utils import timezone
 
 from apps.catalog.models import Category
 
+from .avatars import avatar_upload_path
 from .managers import UserManager
 
 handle_validator = RegexValidator(
@@ -35,6 +36,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     avatar_color = models.CharField(
         max_length=64,
         default="from-violet-500 to-fuchsia-500",
+    )
+    avatar = models.FileField(
+        upload_to=avatar_upload_path,
+        null=True,
+        blank=True,
+        validators=[validate_image_file_extension],
     )
     bio = models.CharField(max_length=120, blank=True, default="")
     birth_date = models.DateField(null=True, blank=True)

@@ -4,6 +4,7 @@ from django.contrib.gis.geos import Point
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.accounts.avatars import avatar_url
 from apps.accounts.serializers import UserSummarySerializer
 from apps.catalog.models import Category
 
@@ -323,6 +324,7 @@ class PlanMemberSerializer(serializers.ModelSerializer):
     handle = serializers.CharField(source="user.handle", read_only=True)
     avatarEmoji = serializers.CharField(source="user.avatar_emoji", read_only=True)
     avatarColor = serializers.CharField(source="user.avatar_color", read_only=True)
+    avatarUrl = serializers.SerializerMethodField()
     joinedAt = serializers.DateTimeField(source="joined_at", read_only=True)
 
     class Meta:
@@ -333,8 +335,12 @@ class PlanMemberSerializer(serializers.ModelSerializer):
             "displayName",
             "avatarEmoji",
             "avatarColor",
+            "avatarUrl",
             "role",
             "status",
             "joinedAt",
         )
         read_only_fields = fields
+
+    def get_avatarUrl(self, obj: PlanMember):
+        return avatar_url(obj.user)

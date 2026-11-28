@@ -4,6 +4,7 @@ from channels.layers import get_channel_layer
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 
+from apps.accounts.avatars import avatar_url
 from apps.accounts.friends import are_friends
 from apps.plans.models import MemberStatus, Plan, PlanMember, PlanStatus
 
@@ -42,6 +43,7 @@ def user_summary(user) -> dict:
         "displayName": user.display_name,
         "avatarEmoji": user.avatar_emoji,
         "avatarColor": user.avatar_color,
+        "avatarUrl": avatar_url(user),
     }
 
 

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { AlertCircle, AtSign, Check, Loader2, LocateFixed, Mail, MapPin } from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from '../components/Avatar'
+import { AvatarUpload } from '../components/AvatarUpload'
 import { BrandLogo } from '../components/Logo'
 import { Button, Field, inputClass } from '../components/ui'
-import { AVATAR_COLORS, AVATAR_EMOJI, CATEGORIES, RADIUS_OPTIONS } from '../lib/categories'
+import { CATEGORIES, RADIUS_OPTIONS } from '../lib/categories'
 import { formatDistance } from '../lib/format'
 import { DEMO_CENTER } from '../lib/geo'
 import { reverseGeocode } from '../lib/geocode'
@@ -48,7 +49,7 @@ function FormError({ message }: { message: string }) {
 }
 
 export function Auth() {
-  const { login, register, notify } = useApp()
+  const { login, register, uploadAvatar, notify } = useApp()
   const [mode, setMode] = useState<Mode>('signin')
   const [submitting, setSubmitting] = useState(false)
 
@@ -62,8 +63,7 @@ export function Auth() {
   const [email, setEmail] = useState('')
   const [handle, setHandle] = useState('')
   const [newPassword, setNewPassword] = useState('')
-  const [emoji, setEmoji] = useState(AVATAR_EMOJI[2])
-  const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0])
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [radius, setRadius] = useState(5000)
   const [coords, setCoords] = useState<Point>(DEMO_CENTER)
   const [locationLabel, setLocationLabel] = useState('Warsaw, Poland')
@@ -156,8 +156,6 @@ export function Auth() {
       password: newPassword,
       handle: handle.trim().toLowerCase() || undefined,
       displayName: displayName.trim(),
-      avatarEmoji: emoji,
-      avatarColor,
       radiusM: radius,
       lat: coords.lat,
       lng: coords.lng,
@@ -167,6 +165,8 @@ export function Auth() {
     setSubmitting(false)
     if (!result.ok) {
       setRegisterError(result.error ?? 'We could not create your account. Please try again.')
+    } else if (avatarFile) {
+      await uploadAvatar(avatarFile)
     }
   }
 
@@ -316,7 +316,7 @@ export function Auth() {
 
                 <div className="flex items-center gap-3 rounded-2xl border border-line bg-input p-3">
                   <Avatar
-                    user={{ displayName: displayName || 'You', avatarEmoji: emoji, avatarColor }}
+                    user={{ displayName: displayName || 'You' }}
                     size="md"
                   />
                   <div className="min-w-0 flex-1">
@@ -426,43 +426,12 @@ export function Auth() {
 
                 <div>
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-                    Avatar
+                    Profile photo
                   </p>
-                  <div className="grid grid-cols-9 gap-1.5">
-                    {AVATAR_EMOJI.map((option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => setEmoji(option)}
-                        aria-label={`Choose ${option}`}
-                        className={clsx(
-                          'press grid aspect-square place-items-center rounded-lg text-base transition',
-                          emoji === option
-                            ? 'bg-brand/10 ring-2 ring-brand'
-                            : 'bg-input hover:bg-line',
-                        )}
-                      >
-                        {option}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {AVATAR_COLORS.map((option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => setAvatarColor(option)}
-                        aria-label="Choose avatar colour"
-                        className={clsx(
-                          'press h-7 w-7 rounded-full bg-gradient-to-br',
-                          option,
-                          avatarColor === option
-                            ? 'ring-2 ring-ink ring-offset-2 ring-offset-card'
-                            : 'ring-1 ring-line',
-                        )}
-                      />
-                    ))}
-                  </div>
+                  <AvatarUpload
+                    user={{ displayName: displayName || 'You' }}
+                    onSelect={(file) => setAvatarFile(file)}
+                  />
                 </div>
 
                 <div className="rounded-2xl border border-line bg-input p-3.5">

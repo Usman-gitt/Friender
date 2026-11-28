@@ -11,11 +11,12 @@ import {
 } from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from '../components/Avatar'
+import { AvatarUpload } from '../components/AvatarUpload'
 import { Achievements } from '../components/Achievements'
 import { PeopleMet } from '../components/PeopleMet'
 import { PageHeader } from '../components/EmptyState'
 import { Button, Field, Label, Pill, inputClass } from '../components/ui'
-import { AVATAR_COLORS, AVATAR_EMOJI, CATEGORIES, RADIUS_OPTIONS } from '../lib/categories'
+import { CATEGORIES, RADIUS_OPTIONS } from '../lib/categories'
 import { formatDistance } from '../lib/format'
 import { reverseGeocode } from '../lib/geocode'
 import { useApp } from '../lib/store'
@@ -28,7 +29,7 @@ const SECTIONS = [
 ] as const
 
 export function Profile() {
-  const { me, updateProfile, logout, notify } = useApp()
+  const { me, updateProfile, logout, notify, uploadAvatar, removeAvatar } = useApp()
 
   const [name, setName] = useState(me?.displayName ?? '')
   const [bio, setBio] = useState(me?.bio ?? '')
@@ -38,6 +39,7 @@ export function Profile() {
   const [locating, setLocating] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [activeSection, setActiveSection] = useState<string>('profile-details')
+  const [avatarBusy, setAvatarBusy] = useState(false)
 
   if (!me) return null
 
@@ -71,10 +73,6 @@ export function Profile() {
       ? me.interests.filter((item) => item !== id)
       : [...(me?.interests ?? []), id]
     await updateProfile({ interests: next })
-  }
-
-  async function setAvatar(patch: { avatarEmoji?: string; avatarColor?: string }) {
-    await updateProfile(patch)
   }
 
   function locate() {
@@ -198,43 +196,22 @@ export function Profile() {
               </Field>
             </section>
 
-            <section className="card mt-4 space-y-4 p-5">
-              <Label>Avatar</Label>
-              <div className="grid grid-cols-9 gap-1.5">
-                {AVATAR_EMOJI.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => void setAvatar({ avatarEmoji: option })}
-                    aria-label={`Choose ${option}`}
-                    className={clsx(
-                      'press grid aspect-square place-items-center rounded-lg text-base transition',
-                      me.avatarEmoji === option
-                        ? 'bg-brand/10 ring-2 ring-brand'
-                        : 'bg-input hover:bg-line',
-                    )}
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {AVATAR_COLORS.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => void setAvatar({ avatarColor: option })}
-                    aria-label="Choose avatar colour"
-                    className={clsx(
-                      'press h-7 w-7 rounded-full bg-gradient-to-br',
-                      option,
-                      me.avatarColor === option
-                        ? 'ring-2 ring-ink ring-offset-2 ring-offset-card'
-                        : 'ring-1 ring-line',
-                    )}
-                  />
-                ))}
-              </div>
+            <section className="card mt-4 p-5">
+              <Label>Profile photo</Label>
+              <AvatarUpload
+                key={me.avatarUrl ?? 'default'}
+                user={me}
+                large
+                busy={avatarBusy}
+                onSelect={(file) => {
+                  setAvatarBusy(true)
+                  void uploadAvatar(file).finally(() => setAvatarBusy(false))
+                }}
+                onRemove={() => {
+                  setAvatarBusy(true)
+                  void removeAvatar().finally(() => setAvatarBusy(false))
+                }}
+              />
             </section>
 
             <section className="card mt-4 space-y-4 p-5">

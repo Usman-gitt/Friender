@@ -20,37 +20,4 @@ export function categoryById(id: CategoryId): Category {
   return CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[0]
 }
 
-export const AVATAR_EMOJI = [
-  '🙂',
-  '😎',
-  '🦊',
-  '🐼',
-  '🐙',
-  '🦉',
-  '🌿',
-  '⚡',
-  '🎧',
-  '🛹',
-  '☕',
-  '🌙',
-  '🍄',
-  '🔥',
-  '🪐',
-  '🏔️',
-  '🐝',
-  '🫧',
-]
-
-/** Muted avatar gradients built from the Friender palette. */
-export const AVATAR_COLORS = [
-  'from-[#4a7a9e] to-[#3b6382]',
-  'from-[#38a169] to-[#2f855a]',
-  'from-[#718096] to-[#4a5568]',
-  'from-[#2d3748] to-[#1a202c]',
-  'from-[#63b3ed] to-[#4a7a9e]',
-  'from-[#68d391] to-[#38a169]',
-  'from-[#a0aec0] to-[#718096]',
-  'from-[#e53e3e] to-[#c53030]',
-]
-
 export const RADIUS_OPTIONS = [1000, 2000, 3000, 5000, 8000, 12000, 20000]

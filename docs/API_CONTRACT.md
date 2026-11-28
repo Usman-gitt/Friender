@@ -9,6 +9,10 @@ through `src/lib/api.ts`, a small JWT client that stores its tokens in
 - JSON, camelCase, ISO-8601 timestamps in UTC (`2026-10-24T18:30:00Z`).
 - Geo coordinates are WGS84 decimal degrees; distances are **metres**.
 - Auth header: `Authorization: Bearer <access-token>`.
+- Every user object also carries `avatarUrl` (`string | null`) alongside legacy
+  `avatarEmoji` / `avatarColor` fields. When `avatarUrl` is null, clients show
+  the plain silhouette in `public/default-avatar.svg`; preset avatar selection
+  is no longer offered.
 - Errors:
 
 ```json
@@ -25,8 +29,6 @@ through `src/lib/api.ts`, a small JWT client that stores its tokens in
   "password": "a-strong-password",
   "handle": "zofia.warsaw",
   "displayName": "Zofia",
-  "avatarEmoji": "🦊",
-  "avatarColor": "from-[#4a7a9e] to-[#3b6382]",
   "bio": "Looking for weekday runs.",
   "birthDate": "1998-04-12",
   "radiusM": 5000,
@@ -38,7 +40,8 @@ through `src/lib/api.ts`, a small JWT client that stores its tokens in
 ```
 
 `handle` is optional; the server derives one from `displayName` when omitted.
-`interests` is a list of category ids. Returns `201`:
+`interests` is a list of category ids. Profile photos are not part of this
+request — upload one afterwards with `POST /api/me/avatar/`. Returns `201`:
 
 ```json
 {
@@ -47,8 +50,7 @@ through `src/lib/api.ts`, a small JWT client that stores its tokens in
     "email": "zofia@example.com",
     "handle": "zofia.warsaw",
     "displayName": "Zofia",
-    "avatarEmoji": "🦊",
-    "avatarColor": "from-[#4a7a9e] to-[#3b6382]",
+    "avatarUrl": null,
     "bio": "Looking for weekday runs.",
     "birthDate": "1998-04-12",
     "locationLabel": "Warsaw, Poland",
@@ -110,8 +112,6 @@ Partial update; any subset of:
 {
   "displayName": "Zofia",
   "bio": "…",
-  "avatarEmoji": "🦊",
-  "avatarColor": "from-[#4a7a9e] to-[#3b6382]",
   "birthDate": "1998-04-12",
   "radiusM": 8000,
   "lat": 52.24,
@@ -122,6 +122,33 @@ Partial update; any subset of:
 ```
 
 Send `lat` and `lng` together; supplying only one is a validation error.
+Preset emoji/colour avatars are no longer accepted; use the upload endpoint
+below.
+
+### POST `/api/me/avatar/`
+
+Upload the signed-in member's own photo as `multipart/form-data`:
+
+```http
+POST /api/me/avatar/
+Content-Type: multipart/form-data
+
+avatar: <image file>
+```
+
+Accepted types are JPG, PNG, GIF and WebP, up to 5 MB. Replacing a photo deletes
+the previous file. Returns `200` with the same user object as `/api/me/`, where
+`avatarUrl` is the same-origin media path (for example
+`/media/avatars/<user-id>.png`).
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_error` | No file, unsupported type/extension, or over 5 MB |
+
+### DELETE `/api/me/avatar/`
+
+Removes the uploaded photo and its file, restores the plain silhouette, and
+returns `200` with the updated user object (`avatarUrl: null`).
 
 ### GET `/api/me/achievements/`
 
@@ -897,6 +924,7 @@ Envelope notes:
 | `POST /api/auth/register/` | `apps.accounts.views.RegisterView` |
 | `POST /api/auth/login/` | `apps.accounts.views.LoginView` |
 | `GET/PATCH /api/me/` | `apps.accounts.views.MeView` |
+| `POST/DELETE /api/me/avatar/` | `apps.accounts.views.AvatarUploadView` |
 | `GET /api/me/achievements/` | `apps.accounts.views.AchievementsView` |
 | `GET /api/users/{id}/` | `apps.accounts.views.UserDetailView` |
 | `POST /api/users/{id}/friend-request/` | `apps.accounts.views.FriendRequestView` |

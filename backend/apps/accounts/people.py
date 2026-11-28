@@ -3,6 +3,7 @@ from django.db.models import Q
 
 from apps.plans.models import MemberStatus, Plan, PlanMember, PlanStatus
 
+from .avatars import avatar_url
 from .models import ProfileLike, User
 
 
@@ -82,6 +83,7 @@ def people_met(user) -> list[dict]:
                 "displayName": person.display_name,
                 "avatarEmoji": person.avatar_emoji,
                 "avatarColor": person.avatar_color,
+                "avatarUrl": avatar_url(person),
                 "sharedEvents": len(shared[person_id]),
                 "lastSharedAt": last_seen[person_id].isoformat(),
                 "likedByMe": person.id in liked,

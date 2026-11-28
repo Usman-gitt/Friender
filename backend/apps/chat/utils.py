@@ -1,5 +1,7 @@
 import uuid
 
+from apps.accounts.avatars import avatar_url
+
 from .models import PlanMessage
 
 
@@ -25,5 +27,6 @@ def message_payload(message: PlanMessage) -> dict:
             "displayName": message.author.display_name,
             "avatarEmoji": message.author.avatar_emoji,
             "avatarColor": message.author.avatar_color,
+            "avatarUrl": avatar_url(message.author),
         },
     }

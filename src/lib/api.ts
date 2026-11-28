@@ -159,7 +159,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const { method = 'GET', body, anonymous = false, retried = false } = options
 
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (body !== undefined && !(body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json'
+  }
 
   if (!anonymous) {
     const access = getAccessToken()
@@ -171,7 +173,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     response = await fetch(`${API_BASE}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(
@@ -268,6 +270,16 @@ export const api = {
 
   updateMe(patch: UpdateProfileInput): Promise<User> {
     return request<User>('/me/', { method: 'PATCH', body: patch })
+  },
+
+  uploadAvatar(file: File): Promise<User> {
+    const form = new FormData()
+    form.append('avatar', file)
+    return request<User>('/me/avatar/', { method: 'POST', body: form })
+  },
+
+  removeAvatar(): Promise<User> {
+    return request<User>('/me/avatar/', { method: 'DELETE' })
   },
 
   achievements(): Promise<AchievementsResponse> {

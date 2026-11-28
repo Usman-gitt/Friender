@@ -3,6 +3,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
     AchievementsView,
+    AvatarUploadView,
     FriendListView,
     FriendRequestDecisionView,
     FriendRequestListView,
@@ -22,6 +23,7 @@ urlpatterns = [
     path("auth/refresh/", TokenRefreshView.as_view(), name="auth-refresh"),
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="me"),
+    path("me/avatar/", AvatarUploadView.as_view(), name="me-avatar"),
     path("me/achievements/", AchievementsView.as_view(), name="my-achievements"),
     path("me/people/", PeopleMetView.as_view(), name="my-people"),
     path("me/friends/", FriendListView.as_view(), name="my-friends"),

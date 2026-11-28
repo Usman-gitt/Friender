@@ -31,6 +31,9 @@ export interface UserSummary {
   id: string
   handle: string
   displayName: string
+  /** Uploaded profile photo, or null to show the default silhouette. */
+  avatarUrl: string | null
+  /** Retained for older API payloads; the UI no longer offers these choices. */
   avatarEmoji: string
   /** tailwind gradient utilities built from the Friender palette */
   avatarColor: string
@@ -221,8 +224,6 @@ export interface RegisterInput {
   password: string
   handle?: string
   displayName: string
-  avatarEmoji: string
-  avatarColor: string
   radiusM: number
   lat: number
   lng: number
@@ -233,8 +234,6 @@ export interface RegisterInput {
 export interface UpdateProfileInput {
   displayName?: string
   bio?: string
-  avatarEmoji?: string
-  avatarColor?: string
   birthDate?: string | null
   radiusM?: number
   lat?: number

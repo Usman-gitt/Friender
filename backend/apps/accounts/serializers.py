@@ -10,21 +10,31 @@ from rest_framework.exceptions import AuthenticationFailed
 
 from apps.catalog.models import Category
 
+from .avatars import avatar_url
 from .friends import friend_ids, friendship_state, pending_request
 from .models import User
 
 
-class UserSummarySerializer(serializers.ModelSerializer):
+class AvatarUrlMixin:
+    """Shared resolver; the field itself is declared on each serializer."""
+
+    def get_avatarUrl(self, obj: User):
+        return avatar_url(obj)
+
+
+class UserSummarySerializer(AvatarUrlMixin, serializers.ModelSerializer):
+    avatarUrl = serializers.SerializerMethodField()
     displayName = serializers.CharField(source="display_name", read_only=True)
     avatarEmoji = serializers.CharField(source="avatar_emoji", read_only=True)
     avatarColor = serializers.CharField(source="avatar_color", read_only=True)
 
     class Meta:
         model = User
-        fields = ("id", "handle", "displayName", "avatarEmoji", "avatarColor")
+        fields = ("id", "handle", "displayName", "avatarEmoji", "avatarColor", "avatarUrl")
 
 
-class UserSerializer(serializers.ModelSerializer):
+class UserSerializer(AvatarUrlMixin, serializers.ModelSerializer):
+    avatarUrl = serializers.SerializerMethodField()
     displayName = serializers.CharField(source="display_name", read_only=True)
     avatarEmoji = serializers.CharField(source="avatar_emoji", read_only=True)
     avatarColor = serializers.CharField(source="avatar_color", read_only=True)
@@ -45,6 +55,7 @@ class UserSerializer(serializers.ModelSerializer):
             "displayName",
             "avatarEmoji",
             "avatarColor",
+            "avatarUrl",
             "bio",
             "birthDate",
             "locationLabel",
@@ -66,9 +77,10 @@ class UserSerializer(serializers.ModelSerializer):
         return list(obj.interests.values_list("id", flat=True))
 
 
-class PublicUserSerializer(serializers.ModelSerializer):
+class PublicUserSerializer(AvatarUrlMixin, serializers.ModelSerializer):
     """Profile shown to other people. Email and exact coordinates stay private."""
 
+    avatarUrl = serializers.SerializerMethodField()
     displayName = serializers.CharField(source="display_name", read_only=True)
     avatarEmoji = serializers.CharField(source="avatar_emoji", read_only=True)
     avatarColor = serializers.CharField(source="avatar_color", read_only=True)
@@ -90,6 +102,7 @@ class PublicUserSerializer(serializers.ModelSerializer):
             "displayName",
             "avatarEmoji",
             "avatarColor",
+            "avatarUrl",
             "bio",
             "locationLabel",
             "interests",
@@ -144,18 +157,6 @@ class RegisterSerializer(serializers.Serializer):
         allow_blank=True,
     )
     displayName = serializers.CharField(max_length=28, source="display_name")
-    avatarEmoji = serializers.CharField(
-        max_length=8,
-        required=False,
-        default="🙂",
-        source="avatar_emoji",
-    )
-    avatarColor = serializers.CharField(
-        max_length=64,
-        required=False,
-        default="from-[#4a7a9e] to-[#3b6382]",
-        source="avatar_color",
-    )
     bio = serializers.CharField(
         max_length=120,
         required=False,
@@ -292,8 +293,6 @@ class LoginSerializer(serializers.Serializer):
 
 class MeUpdateSerializer(serializers.ModelSerializer):
     displayName = serializers.CharField(source="display_name", max_length=28, required=False)
-    avatarEmoji = serializers.CharField(source="avatar_emoji", max_length=8, required=False)
-    avatarColor = serializers.CharField(source="avatar_color", max_length=64, required=False)
     bio = serializers.CharField(max_length=120, required=False, allow_blank=True)
     birthDate = serializers.DateField(source="birth_date", required=False, allow_null=True)
     locationLabel = serializers.CharField(
@@ -313,8 +312,6 @@ class MeUpdateSerializer(serializers.ModelSerializer):
         model = User
         fields = (
             "displayName",
-            "avatarEmoji",
-            "avatarColor",
             "bio",
             "birthDate",
             "locationLabel",

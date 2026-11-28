@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,6 +13,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.accounts.achievements import achievements_for
 from friender.exceptions import Conflict
 
+from .avatars import AVATAR_EXTENSIONS, AVATAR_MIME_TYPES, MAX_AVATAR_BYTES
 from .friends import friendship_between, friendship_state
 from .models import (
     Friendship,
@@ -110,6 +112,47 @@ class PeopleMetView(APIView):
 
     def get(self, request):
         return Response({"people": people_met(request.user)})
+
+
+class AvatarUploadView(APIView):
+    """POST/DELETE /api/me/avatar/ — upload or clear the member's own photo."""
+
+    parser_classes = (MultiPartParser, FormParser)
+
+    def post(self, request):
+        upload = request.FILES.get("avatar")
+        if upload is None:
+            raise ValidationError({"avatar": "Choose an image to upload."})
+
+        extension = f".{upload.name.rsplit('.', 1)[-1].lower()}" if "." in upload.name else ""
+        if extension not in AVATAR_EXTENSIONS:
+            raise ValidationError(
+                {"avatar": "Use a JPG, PNG, GIF or WebP image."}
+            )
+        if (upload.content_type or "").lower() not in AVATAR_MIME_TYPES:
+            raise ValidationError({"avatar": "That file is not an image."})
+        if upload.size > MAX_AVATAR_BYTES:
+            raise ValidationError({"avatar": "Profile photos must be 5 MB or smaller."})
+
+        previous = request.user.avatar
+        request.user.avatar = upload
+        request.user.save(update_fields=["avatar", "updated_at"])
+        if previous and previous.name != request.user.avatar.name:
+            previous.delete(save=False)
+
+        return Response(
+            UserSerializer(request.user, context={"request": request}).data
+        )
+
+    def delete(self, request):
+        existing = request.user.avatar
+        if existing:
+            existing.delete(save=False)
+            request.user.avatar = None
+            request.user.save(update_fields=["avatar", "updated_at"])
+        return Response(
+            UserSerializer(request.user, context={"request": request}).data
+        )
 
 
 class FriendRequestView(APIView):

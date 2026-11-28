@@ -57,6 +57,8 @@ interface AppContextValue {
   register: (input: RegisterInput) => Promise<AuthResult>
   logout: () => Promise<void>
   updateProfile: (patch: UpdateProfileInput) => Promise<boolean>
+  uploadAvatar: (file: File) => Promise<boolean>
+  removeAvatar: () => Promise<boolean>
   createPlan: (input: CreatePlanInput) => Promise<PlanDetail | null>
   joinPlan: (planId: string) => Promise<boolean>
   leavePlan: (planId: string, wasRequest?: boolean) => Promise<boolean>
@@ -366,6 +368,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [bumpPlans, notify],
   )
 
+  const uploadAvatar = useCallback(
+    async (file: File) => {
+      try {
+        setMe(await api.uploadAvatar(file))
+        notify('Profile photo updated')
+        return true
+      } catch (error) {
+        notify(messageOf(error, 'Could not upload your photo'), 'error')
+        return false
+      }
+    },
+    [notify],
+  )
+
+  const removeAvatar = useCallback(async () => {
+    try {
+      setMe(await api.removeAvatar())
+      notify('Default profile photo restored')
+      return true
+    } catch (error) {
+      notify(messageOf(error, 'Could not remove your photo'), 'error')
+      return false
+    }
+  }, [notify])
+
   const createPlan = useCallback(
     async (input: CreatePlanInput) => {
       try {
@@ -492,6 +519,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       updateProfile,
+      uploadAvatar,
+      removeAvatar,
       createPlan,
       joinPlan,
       leavePlan,
@@ -516,6 +545,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       updateProfile,
+      uploadAvatar,
+      removeAvatar,
       createPlan,
       joinPlan,
       leavePlan,

@@ -1,0 +1,28 @@
+"""Profile photo URLs and upload constraints."""
+import os
+
+MAX_AVATAR_BYTES = 5 * 1024 * 1024
+AVATAR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+AVATAR_MIME_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+}
+
+
+def avatar_upload_path(instance, filename: str) -> str:
+    """One stable file name per account; the old file is deleted on replace."""
+    extension = os.path.splitext(filename)[1].lower() or ".jpg"
+    return f"avatars/{instance.id}{extension}"
+
+
+def avatar_url(user) -> str | None:
+    """Return the same-origin media path, or null for the default silhouette.
+
+    A relative URL works through the Vite dev proxy and avoids leaking the
+    API host (which differs from the browser origin).
+    """
+    if not user.avatar:
+        return None
+    return user.avatar.url

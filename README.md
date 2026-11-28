@@ -45,10 +45,12 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **Plan invites in DMs** — hosts and joined members can invite a friend to an
   active plan. The invite arrives as a rich plan card inside the private thread,
   with the time, city, capacity, and host — never the exact meeting point.
-- **Profiles** — display name, handle, bio, avatar, interests, and location.
-  Any member's profile can be opened from a plan, liked once, and shows public
-  like and distinct-view counts. A left-side nav on your own profile jumps to
-  your details, achievements, and the people you have met.
+- **Profiles** — display name, handle, bio, interests, and a profile photo.
+  Members upload their own picture (JPG, PNG, GIF or WebP, up to 5 MB); when no
+  picture is set, a plain silhouette is shown. Any member's profile can be
+  opened from a plan, liked once, and shows public like and distinct-view
+  counts. A left-side nav on your own profile jumps to your details,
+  achievements, and the people you have met.
 - **People you've met** — a profile section listing everyone you shared a
   host-confirmed event with, how many events you were both at, and a one-tap
   like for their profile.
@@ -215,6 +217,7 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `POST` | `/api/auth/refresh/` | Rotate a refresh token |
 | `POST` | `/api/auth/logout/` | Blacklist a refresh token |
 | `GET/PATCH` | `/api/me/` | Read or update the current profile |
+| `POST/DELETE` | `/api/me/avatar/` | Upload or clear your profile photo (`multipart/form-data`) |
 | `GET` | `/api/me/achievements/` | All achievements with live progress |
 | `GET` | `/api/users/{id}/` | Public profile (records a distinct view, includes friendship state) |
 | `POST` | `/api/users/{id}/like/` | Toggle a like on another profile |
@@ -256,7 +259,7 @@ examples.
 ## Data model
 
 ```text
-users (custom account + PostGIS point + discovery radius)
+users (custom account + PostGIS point + discovery radius + uploaded avatar)
   ├─ user_interests
   ├─ friendships (one row per pair: pending / accepted / declined)
   ├─ direct_conversations (one 1:1 thread per pair)
@@ -282,6 +285,9 @@ sent.
 
 - Access tokens last 60 minutes.
 - Refresh tokens last 14 days and rotate on refresh.
+- Profile photos are uploaded only by their owner. Accepted image types are
+  JPG, PNG, GIF and WebP up to 5 MB; replacing a photo deletes the old file, and
+  clearing it restores the plain silhouette in `public/default-avatar.svg`.
 - A host counts as a member of their own plan.
 - Capacity is checked inside a row-locked transaction, so the last spot cannot be
   oversold.
