@@ -7,6 +7,7 @@ from rest_framework import serializers
 from apps.accounts.avatars import avatar_url
 from apps.accounts.serializers import UserSummarySerializer
 from apps.catalog.models import Category
+from friender.fields import ClippedCharField
 
 from .models import JoinPolicy, MemberStatus, Plan, PlanMember
 from .services import has_started, needs_outcome
@@ -235,23 +236,23 @@ class PlanCreateSerializer(serializers.Serializer):
         slug_field="id",
         queryset=Category.objects.all(),
     )
-    placeLabel = serializers.CharField(
+    placeLabel = ClippedCharField(
         source="place_label",
         required=False,
         allow_blank=True,
         max_length=60,
         default="",
     )
-    city = serializers.CharField(max_length=80)
-    country = serializers.CharField(max_length=80)
-    areaLabel = serializers.CharField(
+    city = ClippedCharField(max_length=80)
+    country = ClippedCharField(max_length=80)
+    areaLabel = ClippedCharField(
         source="area_label",
         required=False,
         allow_blank=True,
         max_length=80,
         default="",
     )
-    address = serializers.CharField(
+    address = ClippedCharField(
         required=False,
         allow_blank=True,
         max_length=160,

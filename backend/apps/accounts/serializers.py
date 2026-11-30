@@ -9,6 +9,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 
 from apps.catalog.models import Category
+from friender.fields import ClippedCharField
 
 from .avatars import avatar_url
 from .friends import friend_ids, friendship_state, pending_request
@@ -172,7 +173,7 @@ class RegisterSerializer(serializers.Serializer):
     )
     lat = serializers.FloatField(min_value=-90, max_value=90)
     lng = serializers.FloatField(min_value=-180, max_value=180)
-    locationLabel = serializers.CharField(
+    locationLabel = ClippedCharField(
         max_length=60,
         required=False,
         allow_blank=True,
@@ -295,7 +296,7 @@ class MeUpdateSerializer(serializers.ModelSerializer):
     displayName = serializers.CharField(source="display_name", max_length=28, required=False)
     bio = serializers.CharField(max_length=120, required=False, allow_blank=True)
     birthDate = serializers.DateField(source="birth_date", required=False, allow_null=True)
-    locationLabel = serializers.CharField(
+    locationLabel = ClippedCharField(
         source="location_label",
         max_length=60,
         required=False,

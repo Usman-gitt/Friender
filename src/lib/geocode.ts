@@ -41,6 +41,13 @@ function first(...values: Array<string | undefined>): string {
   return values.find((value) => Boolean(value)) ?? ''
 }
 
+/** Keep geocoder text inside the API's field limits. */
+function clip(value: string, max: number): string {
+  const trimmed = value.trim()
+  if (trimmed.length <= max) return trimmed
+  return `${trimmed.slice(0, max - 1).trimEnd()}…`
+}
+
 function keyFor(point: Point): string {
   return `${point.lat.toFixed(4)},${point.lng.toFixed(4)}`
 }
@@ -90,31 +97,42 @@ export async function reverseGeocode(
 
   const data = (await response.json()) as NominatimResponse
   const address = data.address ?? {}
-  const city = first(
-    address.city,
-    address.town,
-    address.village,
-    address.municipality,
-    address.county,
-    address.state,
+  const city = clip(
+    first(
+      address.city,
+      address.town,
+      address.village,
+      address.municipality,
+      address.county,
+      address.state,
+    ),
+    30,
   )
-  const country = first(address.country)
-  const areaLabel = first(
-    address.neighbourhood,
-    address.suburb,
-    address.quarter,
-    address.city_district,
-    address.borough,
-    address.town,
-    address.village,
-    city,
+  const country = clip(first(address.country), 25)
+  const areaLabel = clip(
+    first(
+      address.neighbourhood,
+      address.suburb,
+      address.quarter,
+      address.city_district,
+      address.borough,
+      address.town,
+      address.village,
+      city,
+    ),
+    80,
   )
   const street = [first(address.road, address.pedestrian), address.house_number]
     .filter(Boolean)
     .join(' ')
-  const fullAddress =
-    data.display_name ??
-    [street, areaLabel, city, country].filter(Boolean).join(', ')
+  // Nominatim's display_name can be hundreds of characters; build a short,
+  // predictable line from the structured address instead.
+  const fullAddress = clip(
+    [street, first(address.neighbourhood, address.suburb), city, country]
+      .filter(Boolean)
+      .join(', '),
+    160,
+  )
 
   if (!city || !country) {
     throw new Error('No city was found at this point. Choose a point closer to a town.')

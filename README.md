@@ -22,8 +22,9 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
   there, even when it is far outside your discovery radius (holiday travel).
   Distances stay measured from your own location.
 - **Map-picked meeting points** — hosts must drop a pin when creating a plan.
-  Reverse geocoding turns GPS coordinates into an estimated address instead of
-  showing raw latitude/longitude.
+  Reverse geocoding turns GPS coordinates into a short estimated address instead
+  of showing raw latitude/longitude; long geocoder text is clipped so it never
+  blocks posting.
 - **Location privacy** — public viewers only see city and country. Accepted
   members see a neighbourhood name and an approximate pin (140–260 m offset);
   the exact point and address stay host-only.

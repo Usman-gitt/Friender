@@ -473,11 +473,13 @@ finished) plan, busiest first. Used by the Discover city picker:
 Validation: title 3–70 characters, `startsAt` in the future,
 `2 <= maxPeople <= 50`, `15 <= durationMin <= 720`, `city` and `country`
 required, `joinPolicy` one of `open` or `approval`, and at most **3 open plans
-per host**. Plans whose end time has passed stop counting against the limit:
-they are only waiting for the host to confirm what happened. `placeLabel`
-defaults to `areaLabel`, then `city`, then `"Meeting point"`. Returns `201`
-with the full plan detail object (including `members`). The host is added as
-the first member automatically.
+per host**. Overlong location text from the geocoder is clipped to the field
+limit instead of failing validation (`placeLabel` 60, `address` 160,
+`areaLabel`/`city`/`country` 80). Plans whose end time has passed stop counting
+against the limit: they are only waiting for the host to confirm what happened.
+`placeLabel` defaults to `areaLabel`, then `city`, then `"Meeting point"`.
+Returns `201` with the full plan detail object (including `members`). The host
+is added as the first member automatically.
 
 `lat`/`lng` must come from the map picker in the client; the coordinates are
 stored exactly and only ever returned to the host.
