@@ -156,8 +156,26 @@ class CrewderMessage(models.Model):
         return f"{self.author_id}: {self.body[:40]}"
 
 
+class CrewderCooldown(models.Model):
+    """Last membership-changing action, used for the 1-hour cool-down."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="crewder_cooldown",
+    )
+    last_change_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "crewder_cooldowns"
+
+    def __str__(self) -> str:
+        return f"{self.user_id} cooldown"
+
+
 class CrewderPromptDismissal(models.Model):
-    """A member said 'no thanks' to the CREWDER suggestion for a plan."""
+    """A member said 'no thanks' at a given completed-event count."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -170,6 +188,7 @@ class CrewderPromptDismissal(models.Model):
         on_delete=models.CASCADE,
         related_name="crewder_prompt_dismissals",
     )
+    completed_count = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

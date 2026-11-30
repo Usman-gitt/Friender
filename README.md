@@ -52,13 +52,18 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
   counts. A left-side nav on your own profile jumps to your details,
   achievements, and the people you have met.
 - **CREWDER** — create a 4–12 member crew with a name, optional description,
-  open or invite-only joining, and one of 12 badges (or no picture). Only the
-  owner can rename it, resize it, change visibility/badge, invite or kick
-  members. CREWDERs have their own real-time chat, excluded from achievements.
+  open or invite-only joining, and one of 12 badges (or no picture). Each member
+  may be in only **one** CREWDER; owners cannot create or join another, and the
+  exact errors are “You already own a CREWDER!” / “You are already a member of a
+  CREWDER”. Only the owner can rename it, resize it, change visibility/badge,
+  invite or kick members. Deletion requires typing the crew name exactly
+  (case sensitive). Creating, joining and leaving are spaced by a 1-hour
+  cooldown — leaving itself is immediate, but rejoining right after is blocked.
+  CREWDERs have their own real-time chat, excluded from achievements.
 - **Rankings** — a leaderboard of CREWDERs by rank points. Every member of a
-  host-confirmed completed event adds +250 points to their crew. After a
-  completed event, members are invited to create or join a CREWDER; “No thanks”
-  is remembered for that event.
+  host-confirmed completed event adds +250 points to their crew. Members are
+  asked about forming a CREWDER every fifth completed event; “No thanks” pushes
+  the next prompt five completed events away.
 - **People you've met** — a profile section listing everyone you shared a
   host-confirmed event with, how many events you were both at, and a one-tap
   like for their profile.
@@ -296,7 +301,8 @@ users (custom account + PostGIS point + discovery radius + uploaded avatar)
   │    ├─ crewder_members (role + rank points, +250 per completed event)
   │    ├─ crewder_invites (owner-issued invitations)
   │    ├─ crewder_messages (chat, excluded from achievements)
-  │    └─ crewder_prompt_dismissals ("no thanks" per completed event)
+  │    ├─ crewder_cooldowns (1-hour gap after create/join/leave)
+  │    └─ crewder_prompt_dismissals ("no thanks" + completed-event count)
 plans (host, category, exact point, city/country, join policy, time, capacity, status)
   ├─ plan_members (host/member, pending/joined/declined state)
   └─ plan_messages (group chat)

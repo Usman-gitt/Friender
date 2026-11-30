@@ -23,6 +23,12 @@ from .models import (
     CrewderVisibility,
 )
 from .ranks import award_completed_event
+from .rules import (
+    assert_can_create,
+    assert_can_join,
+    completed_event_count,
+    touch,
+)
 from .services import (
     MAX_CREWDER_DESCRIPTION,
     MAX_CREWDER_MESSAGE,
@@ -99,6 +105,7 @@ class CrewderListView(APIView):
         return Response({"crewders": results})
 
     def post(self, request):
+        assert_can_create(request.user)
         name = _validate_text(
             request.data.get("name"), "name", MAX_CREWDER_NAME, False
         )
@@ -137,6 +144,7 @@ class CrewderListView(APIView):
             CrewderMember.objects.create(
                 crewder=crewder, user=request.user, is_owner=True
             )
+            touch(request.user)
 
         return Response(
             crewder_detail_payload(crewder, request.user), status=201
@@ -208,9 +216,7 @@ class CrewderJoinView(APIView):
 
     def post(self, request, crewder_id):
         crewder = _get_crewder(crewder_id)
-        if is_member(crewder, request.user):
-            return Response(crewder_detail_payload(crewder, request.user))
-
+        assert_can_join(request.user)
         invited = crewder.invites.filter(
             invitee=request.user, status="pending"
         ).exists()
@@ -226,6 +232,7 @@ class CrewderJoinView(APIView):
             crewder.invites.filter(invitee=request.user, status="pending").update(
                 status="accepted"
             )
+            touch(request.user)
         return Response(crewder_detail_payload(crewder, request.user), status=201)
 
     def delete(self, request, crewder_id):
@@ -240,6 +247,7 @@ class CrewderJoinView(APIView):
                 "The owner cannot leave their own CREWDER", code="owner_cannot_leave"
             )
         membership.delete()
+        touch(request.user)
         return Response(status=204)
 
 
@@ -289,10 +297,12 @@ class CrewderInviteDecisionView(APIView):
 
         if crewder.is_full():
             raise Conflict("This CREWDER is full", code="crewder_full")
+        assert_can_join(request.user)
         with transaction.atomic():
             invite.status = "accepted"
             invite.save(update_fields=["status"])
             CrewderMember.objects.create(crewder=crewder, user=request.user)
+            touch(request.user)
         return Response(crewder_detail_payload(crewder, request.user))
 
     def delete(self, request, crewder_id, invite_id):
@@ -372,6 +382,24 @@ class CrewderSuggestionView(APIView):
     """GET /api/crewder-suggestions/ — completed events worth forming a CREWDER for."""
 
     def get(self, request):
+        count = completed_event_count(request.user)
+        last = (
+            CrewderPromptDismissal.objects.filter(user=request.user)
+            .order_by("-completed_count", "-created_at")
+            .first()
+        )
+        next_count = (last.completed_count + 5) if last else 5
+
+        # Members already in a CREWDER do not need the prompt. Everyone else
+        # sees it on every fifth completed event; "no thanks" pushes the next
+        # prompt five completed events away.
+        if (
+            count < next_count
+            or count % 5 != 0
+            or CrewderMember.objects.filter(user=request.user).exists()
+        ):
+            return Response({"suggestions": [], "completionCount": count})
+
         dismissed = set(
             CrewderPromptDismissal.objects.filter(user=request.user).values_list(
                 "plan_id", flat=True
@@ -402,7 +430,7 @@ class CrewderSuggestionView(APIView):
             )
             if len(suggestions) >= 3:
                 break
-        return Response({"suggestions": suggestions})
+        return Response({"suggestions": suggestions, "completionCount": count})
 
 
 class CrewderSuggestionDismissView(APIView):
@@ -410,7 +438,11 @@ class CrewderSuggestionDismissView(APIView):
 
     def post(self, request, plan_id):
         get_object_or_404(Plan, pk=plan_id)
-        CrewderPromptDismissal.objects.get_or_create(user=request.user, plan_id=plan_id)
+        CrewderPromptDismissal.objects.get_or_create(
+            user=request.user,
+            plan_id=plan_id,
+            defaults={"completed_count": completed_event_count(request.user)},
+        )
         return Response({"dismissed": True})
 
 

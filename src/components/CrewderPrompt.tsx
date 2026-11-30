@@ -96,7 +96,8 @@ export function CrewderPrompt() {
 
         <p className="mt-3 text-[11.5px] leading-relaxed text-muted">
           You were at this event with other people. Start a CREWDER and invite them —
-          every completed event your crew attends adds 250 rank points.
+          every completed event your crew attends adds 250 rank points. We ask every
+          five completed events.
         </p>
 
         <div className="mt-4 space-y-2">
@@ -127,7 +128,7 @@ export function CrewderPrompt() {
             disabled={busy}
             className="w-full py-1 text-center text-[10.5px] font-semibold text-muted hover:text-ink disabled:opacity-40"
           >
-            {busy ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : 'No thanks — do not show this again'}
+            {busy ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : 'No thanks — ask me again after 5 more events'}
           </button>
         </div>
       </div>

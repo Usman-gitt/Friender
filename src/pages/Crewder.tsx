@@ -285,6 +285,9 @@ export function Crewder() {
   const [editing, setEditing] = useState<CrewderDetail | null>(null)
   const [formBusy, setFormBusy] = useState(false)
   const [actionBusy, setActionBusy] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteText, setDeleteText] = useState('')
+  const [deleteBusy, setDeleteBusy] = useState(false)
   const [friends, setFriends] = useState<Array<{ id: string; displayName: string; handle: string; avatarEmoji: string; avatarColor: string; avatarUrl: string | null }>>([])
   const [version, setVersion] = useState(0)
 
@@ -542,13 +545,7 @@ export function Crewder() {
                 <Button
                   size="sm"
                   variant="danger"
-                  disabled={actionBusy}
-                  onClick={() =>
-                    void runAction(async () => {
-                      await api.deleteCrewder(detail.id)
-                      navigate('/crewder')
-                    }, 'CREWDER deleted')
-                  }
+                  onClick={() => { setDeleteText(''); setDeleteOpen(true) }}
                 >
                   <Trash2 className="h-3.5 w-3.5" /> Delete
                 </Button>
@@ -700,6 +697,74 @@ export function Crewder() {
             </p>
           )}
         </section>
+      ) : null}
+
+      {deleteOpen && detail ? (
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="crewder-delete-title"
+            className="card w-full max-w-md p-5"
+          >
+            <h2 id="crewder-delete-title" className="text-[18px] font-extrabold tracking-tight text-ink">
+              Delete this CREWDER?
+            </h2>
+            <p className="mt-2 text-[12px] leading-relaxed text-muted">
+              Type the CREWDER name exactly to confirm:{' '}
+              <strong className="font-bold text-ink">{detail.name}</strong>
+            </p>
+            <input
+              value={deleteText}
+              onChange={(event) => setDeleteText(event.target.value)}
+              autoFocus
+              aria-label="CREWDER name to confirm"
+              className="mt-3 w-full rounded-xl border border-line bg-input px-3 py-2.5 text-[13px] font-semibold text-ink outline-none focus:border-danger focus:bg-card"
+              placeholder={detail.name}
+            />
+            <p className="mt-2 text-[10.5px] leading-relaxed text-danger">
+              This cannot be undone. The name is case sensitive — capital letters and
+              spaces must match exactly.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                full
+                onClick={() => { setDeleteOpen(false); setDeleteText('') }}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                full
+                disabled={deleteBusy || deleteText !== detail.name}
+                onClick={() => {
+                  setDeleteBusy(true)
+                  void api
+                    .deleteCrewder(detail.id)
+                    .then(() => {
+                      setDeleteOpen(false)
+                      setDeleteText('')
+                      notify('CREWDER deleted')
+                      navigate('/crewder')
+                    })
+                    .catch((error: unknown) => {
+                      notify(
+                        error instanceof Error ? error.message : 'Could not delete the CREWDER',
+                        'error',
+                      )
+                    })
+                    .finally(() => setDeleteBusy(false))
+                }}
+              >
+                {deleteBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                Delete CREWDER
+              </Button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {formOpen ? (

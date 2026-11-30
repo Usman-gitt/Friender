@@ -912,12 +912,20 @@ user, then clears it when the thread is opened and read.
 
 ## CREWDER and rankings
 
-A CREWDER is a group of **4–12 members** with one owner. Its visibility is
-`open` or `invite`, it has an optional description (up to 160 characters) and
-an optional badge (`leaf`, `flame`, `star`, `moon`, `bolt`, `wave`, `peak`,
-`coffee`, `compass`, `spark`, `shield`, `crown`). Only the owner can rename it,
-resize it (never below the current member count), change visibility or badge,
-invite members, kick members or delete it.
+A CREWDER is a group of **4–12 members** with one owner. Each member may belong
+to only **one** CREWDER. Its visibility is `open` or `invite`, it has an optional
+description (up to 160 characters) and an optional badge (`leaf`, `flame`,
+`star`, `moon`, `bolt`, `wave`, `peak`, `coffee`, `compass`, `spark`, `shield`,
+`crown`). Only the owner can rename it, resize it (never below the current
+member count), change visibility or badge, invite members, kick members or
+delete it. Creating, joining and leaving are spaced by a **1-hour cool-down**:
+leaving is immediate, but joining (or creating) again within an hour returns
+`409 crewder_cooldown`.
+
+Creating or joining while already in a CREWDER returns `400` with the exact
+message `You already own a CREWDER!` (owner) or `You are already a member of a
+CREWDER` (member). The UI requires the owner to type the CREWDER name exactly,
+case sensitively, before deletion is allowed.
 
 ### GET `/api/crewders/?visibility=all|open|invite&scope=all|mine|invites`
 
@@ -949,8 +957,15 @@ member count is `409 crewder_size_too_small`.
 
 ### POST/DELETE `/api/crewders/{id}/join/`
 
-Joins an `open` CREWDER, or one you were invited to. `409 crewder_full` when
-full, `403 crewder_invite_only` otherwise. `DELETE` leaves (owner cannot leave).
+Joins an `open` CREWDER, or one you were invited to. `DELETE` leaves immediately
+(owner cannot leave), but the next create/join is blocked for one hour.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `409` | `crewder_cooldown` | Create/join within the last hour |
+| `409` | `crewder_full` | The CREWDER is full |
+| `403` | `crewder_invite_only` | Not invited to an invite-only CREWDER |
+| `400` | — | Already in a CREWDER, with the exact membership message above |
 
 ### POST `/api/crewders/{id}/invite/`
 
@@ -996,21 +1011,25 @@ Pending invitations for the signed-in member.
 
 ### GET `/api/crewder-suggestions/`
 
-After a host confirms an event as `completed`, each participant is offered up
-to three recent completed events to form or join a CREWDER for. Returns:
+On every **fifth** completed event a participant is offered up to three recent
+completed events to form or join a CREWDER for. Members already in a CREWDER get
+no suggestions. The response also includes `completionCount`. “No thanks” sets
+the next prompt to five completions later.
 
 ```json
 {
   "suggestions": [
     { "planId": "…", "title": "Sunday walk", "city": "Warsaw", "startsAt": "2026-11-29T09:00:00Z", "categoryId": "hiking" }
-  ]
+  ],
+  "completionCount": 5
 }
 ```
 
 ### POST `/api/crewder-suggestions/{plan_id}/dismiss/`
 
-“No thanks”. The dismissal is stored per user and plan, so that event never
-suggests a CREWDER again.
+“No thanks”. The dismissal stores the member's completed-event count at that
+moment, so no CREWDER prompt appears for the next four completions and the next
+one appears on the fifth.
 
 ### GET `/api/rankings/crewders/`
 
