@@ -85,6 +85,8 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **Three themes** — switch between the original airy **Light**, a calm **Dark**
   palette, and **Friender** (deep olive, moss green, warm cream and sand) from
   the palette button in the header. The choice is remembered on the device.
+  Each theme has its own subtle repeating background motif; Friender uses
+  minimalistic tree leaves.
 
 ## Tech stack
 

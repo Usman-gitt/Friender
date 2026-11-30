@@ -325,7 +325,9 @@ appear. Ordered by most shared events, then most recent.
 
 ### GET `/api/categories/`
 
-Public, no pagination.
+Public, no pagination. The catalogue has 14 ids: `hiking`, `run`, `sports`,
+`coffee`, `food`, `gaming`, `music`, `study`, `arts`, `language`, `boardgames`,
+`walk`, `cycling` and `other`.
 
 ```json
 [

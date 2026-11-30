@@ -58,6 +58,18 @@ html[data-theme='friender'] {
   color-scheme: light;
 }
 
+/* Each palette gets its own quiet repeating motif. */
+:root {
+  --app-pattern: url('/backgrounds/light.svg');
+}
+html.dark,
+html[data-theme='dark'] {
+  --app-pattern: url('/backgrounds/dark.svg');
+}
+html[data-theme='friender'] {
+  --app-pattern: url('/backgrounds/leaves.svg');
+}
+
 @layer base {
   html {
     color-scheme: light;
@@ -182,6 +194,7 @@ html[data-theme='friender'] {
 .app-bg {
   background-color: var(--color-app);
   background-image:
+    var(--app-pattern),
     radial-gradient(
       70rem 55rem at 15% -15%,
       color-mix(in srgb, var(--color-brand) 10%, transparent),
@@ -197,6 +210,12 @@ html[data-theme='friender'] {
       color-mix(in srgb, var(--color-muted) 6%, transparent),
       transparent 60%
     );
+  background-size:
+    360px 360px,
+    auto,
+    auto,
+    auto;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
   background-attachment: fixed;
 }
 

@@ -8,6 +8,11 @@ export type CategoryId =
   | 'music'
   | 'study'
   | 'arts'
+  | 'language'
+  | 'boardgames'
+  | 'walk'
+  | 'cycling'
+  | 'other'
 
 export interface Category {
   id: CategoryId
