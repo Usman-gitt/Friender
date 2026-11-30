@@ -169,7 +169,7 @@ so existing accounts get their history immediately.
     {
       "id": "messages",
       "label": "Messages sent",
-      "description": "Every message you send in a plan's group chat counts.",
+      "description": "Every message you send, in a plan's group chat or a private chat, counts.",
       "current": 42,
       "nextTarget": 250,
       "unlockedCount": 1,
@@ -177,7 +177,7 @@ so existing accounts get their history immediately.
         {
           "id": "messages-5",
           "name": "Icebreaker",
-          "description": "Send 5 messages in plan group chats.",
+          "description": "Send 5 messages in group chats or private chats.",
           "target": 5,
           "current": 42,
           "unlocked": true,
@@ -196,7 +196,8 @@ milestones each (targets 5/250/1,000/10,000/100,000 messages,
 
 Counters only include real activity:
 
-- `messagesSent` — messages the user posted in plan group chats.
+- `messagesSent` — messages the user posted in plan group chats **plus** private
+  messages they sent in DMs. Both kinds count together.
 - `eventsHosted` — plans they host that the host confirmed as `completed`.
   Cancelled plans and plans still waiting for a host check-in never count.
 - `eventsJoined` — memberships with `status=joined` on those same confirmed

@@ -57,8 +57,10 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **Achievements** — 25 milestones across five categories (messages sent,
   events hosted, events joined, profile likes, profile views), each shown
   unlocked or locked with the exact target. Progress is computed from real
-  activity, so existing accounts start with their history already counted.
-  Hosted/joined events count only once the host confirms the event happened.
+  activity — both plan group chat and private messages count towards the
+  messages category — so existing accounts start with their history already
+  counted. Hosted/joined events count only once the host confirms the event
+  happened.
 - **Host check-in** — when an event's meeting time passes, the host is asked
   whether it was completed, cancelled, or still ongoing. Confirming completion
   credits every participant; “still on” hides the question for 24 hours.

@@ -6,7 +6,7 @@ their history immediately and counts never drift.
 """
 from django.db.models import Q
 
-from apps.chat.models import PlanMessage
+from apps.chat.models import DirectMessage, PlanMessage
 from apps.plans.models import MemberRole, MemberStatus, Plan, PlanMember, PlanStatus
 
 from .models import ProfileLike, ProfileView
@@ -16,14 +16,14 @@ ACHIEVEMENT_CATEGORIES = (
     {
         "id": "messages",
         "label": "Messages sent",
-        "description": "Every message you send in a plan's group chat counts.",
+        "description": "Every message you send, in a plan's group chat or a private chat, counts.",
         "stat": "messagesSent",
         "milestones": (
-            (5, "Icebreaker", "Send 5 messages in plan group chats."),
-            (250, "Chatterbox", "Send 250 messages in plan group chats."),
-            (1000, "Group Regular", "Send 1,000 messages in plan group chats."),
-            (10000, "Chat Captain", "Send 10,000 messages in plan group chats."),
-            (100000, "Chat Legend", "Send 100,000 messages in plan group chats."),
+            (5, "Icebreaker", "Send 5 messages in group chats or private chats."),
+            (250, "Chatterbox", "Send 250 messages in group chats or private chats."),
+            (1000, "Conversation Starter", "Send 1,000 messages in group chats or private chats."),
+            (10000, "Chat Captain", "Send 10,000 messages in group chats or private chats."),
+            (100000, "Chat Legend", "Send 100,000 messages in group chats or private chats."),
         ),
     },
     {
@@ -97,7 +97,10 @@ def user_stats(user) -> dict:
     ).count()
 
     return {
-        "messagesSent": PlanMessage.objects.filter(author=user).count(),
+        "messagesSent": (
+            PlanMessage.objects.filter(author=user).count()
+            + DirectMessage.objects.filter(author=user).count()
+        ),
         "eventsHosted": hosted,
         "eventsJoined": joined,
         "likesReceived": ProfileLike.objects.filter(profile=user).count(),
