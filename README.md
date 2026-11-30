@@ -54,12 +54,14 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **CREWDER** — create a 4–12 member crew with a name, optional description,
   open or invite-only joining, and one of 12 badges (or no picture). Each member
   may be in only **one** CREWDER; owners cannot create or join another, and the
-  exact errors are “You already own a CREWDER!” / “You are already a member of a
-  CREWDER”. Only the owner can rename it, resize it, change visibility/badge,
-  invite or kick members. Deletion requires typing the crew name exactly
+  invite or kick members, and only owners can send CREWDER invites in DMs.
+  Invitations expire after **one week** and are removed as soon as the recipient
+  joins or creates a crew. Deletion requires typing the crew name exactly
   (case sensitive). Creating, joining and leaving are spaced by a 1-hour
   cooldown — leaving itself is immediate, but rejoining right after is blocked.
   CREWDERs have their own real-time chat, excluded from achievements.
+- **CREWDER notifications** — the CREWDER nav item shows a badge for pending
+  invitations and unread crew messages, delivered live over the inbox socket.
 - **Rankings** — a leaderboard of CREWDERs by rank points. Every member of a
   host-confirmed completed event adds +250 points to their crew. Members are
   asked about forming a CREWDER every fifth completed event; “No thanks” pushes
@@ -67,8 +69,9 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 - **People you've met** — a profile section listing everyone you shared a
   host-confirmed event with, how many events you were both at, and a one-tap
   like for their profile.
-- **Achievements** — 25 milestones across five categories (messages sent,
-  events hosted, events joined, profile likes, profile views), each shown
+- **Achievements** — 30 milestones across six categories (messages sent,
+  CREWDERs joined/created, events hosted, events joined, profile likes, profile
+  views), each shown
   unlocked or locked with the exact target. Progress is computed from real
   activity — both plan group chat and private messages count towards the
   messages category — so existing accounts start with their history already
@@ -261,7 +264,7 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `GET/POST` | `/api/plans/{id}/messages/` | Chat history / fallback send |
 | `WS` | `/ws/plans/{id}/?token=<access>` | Real-time plan chat |
 | `GET/POST` | `/api/me/conversations/` | Private threads / start one with a friend |
-| `GET/POST` | `/api/conversations/{id}/messages/` | DM history (marks read) / fallback send |
+| `GET/POST` | `/api/conversations/{id}/messages/` | DM history (marks read) / fallback send; accepts `planId` or owner-only `crewderId` |
 | `POST` | `/api/conversations/{id}/read/` | Clear a thread's unread badge |
 | `WS` | `/ws/dm/{id}/?token=<access>` | Real-time private thread |
 | `WS` | `/ws/inbox/?token=<access>` | Live unread badges for all threads |
@@ -274,6 +277,7 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `GET/POST` | `/api/crewders/{id}/messages/` | CREWDER chat history / fallback send |
 | `WS` | `/ws/crewder/{id}/?token=<access>` | Real-time CREWDER chat |
 | `GET` | `/api/me/crewder-invites/` | Pending invitations |
+| `GET` | `/api/me/crewder-notifications/` | Invite + unread crew message counts |
 | `GET` | `/api/crewder-suggestions/` | Post-event CREWDER suggestions |
 | `POST` | `/api/crewder-suggestions/{plan_id}/dismiss/` | “No thanks”, remembered |
 | `GET` | `/api/rankings/crewders/` | CREWDER leaderboard by rank points |

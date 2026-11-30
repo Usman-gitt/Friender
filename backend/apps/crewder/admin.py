@@ -6,6 +6,7 @@ from .models import (
     CrewderMember,
     CrewderMessage,
     CrewderPromptDismissal,
+    CrewderRead,
 )
 
 
@@ -38,4 +39,9 @@ class CrewderMessageAdmin(admin.ModelAdmin):
 
 @admin.register(CrewderPromptDismissal)
 class CrewderPromptDismissalAdmin(admin.ModelAdmin):
-    list_display = ("user", "plan", "created_at")
+    list_display = ("user", "plan", "completed_count", "created_at")
+
+
+@admin.register(CrewderRead)
+class CrewderReadAdmin(admin.ModelAdmin):
+    list_display = ("crewder", "user", "last_read_at")

@@ -9,6 +9,7 @@ from .views import (
     CrewderKickView,
     CrewderListView,
     CrewderMessagesView,
+    CrewderNotificationView,
     CrewderRankingView,
     CrewderSuggestionDismissView,
     CrewderSuggestionView,
@@ -46,6 +47,11 @@ urlpatterns = [
         "me/crewder-invites/",
         CrewderInviteListView.as_view(),
         name="my-crewder-invites",
+    ),
+    path(
+        "me/crewder-notifications/",
+        CrewderNotificationView.as_view(),
+        name="my-crewder-notifications",
     ),
     path(
         "crewder-suggestions/",

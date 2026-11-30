@@ -7,6 +7,7 @@ import type {
   CrewderDetail,
   CrewderInvite,
   CrewderMessage,
+  CrewderNotifications,
   CrewderRanking,
   CrewderSuggestion,
   CrewderVisibility,
@@ -459,7 +460,7 @@ export const api = {
 
   sendDirectMessage(
     conversationId: string,
-    input: { body?: string; planId?: string },
+    input: { body?: string; planId?: string; crewderId?: string },
   ): Promise<DirectMessage> {
     return request<DirectMessage>(`/conversations/${conversationId}/messages/`, {
       method: 'POST',
@@ -557,6 +558,10 @@ export const api = {
   async crewderInvites(): Promise<CrewderInvite[]> {
     const data = await request<{ invites: CrewderInvite[] }>('/me/crewder-invites/')
     return data.invites
+  },
+
+  crewderNotifications(): Promise<CrewderNotifications> {
+    return request<CrewderNotifications>('/me/crewder-notifications/')
   },
 
   async crewderMessages(crewderId: string): Promise<CrewderMessage[]> {

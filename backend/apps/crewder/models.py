@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class CrewderVisibility(models.TextChoices):
@@ -119,6 +120,7 @@ class CrewderInvite(models.Model):
             ("declined", "Declined"),
         ),
     )
+    expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -154,6 +156,28 @@ class CrewderMessage(models.Model):
 
     def __str__(self) -> str:
         return f"{self.author_id}: {self.body[:40]}"
+
+
+class CrewderRead(models.Model):
+    """How far a member has read their CREWDER's chat."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    crewder = models.ForeignKey(Crewder, on_delete=models.CASCADE, related_name="reads")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="crewder_reads"
+    )
+    last_read_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "crewder_reads"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("crewder", "user"), name="crewder_read_unique"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} read {self.crewder_id}"
 
 
 class CrewderCooldown(models.Model):

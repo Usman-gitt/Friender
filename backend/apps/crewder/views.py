@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -24,9 +25,13 @@ from .models import (
 )
 from .ranks import award_completed_event
 from .rules import (
+    INVITE_TTL,
+    active_invites,
     assert_can_create,
     assert_can_join,
+    clear_pending_invites,
     completed_event_count,
+    membership_for,
     touch,
 )
 from .services import (
@@ -37,8 +42,12 @@ from .services import (
     crewder_group_name,
     crewder_message_payload,
     crewder_payload,
+    crewder_snapshot,
     invite_payload,
     is_member,
+    mark_crewder_read,
+    notify_user,
+    unread_crewder_count,
 )
 
 
@@ -145,6 +154,7 @@ class CrewderListView(APIView):
                 crewder=crewder, user=request.user, is_owner=True
             )
             touch(request.user)
+            clear_pending_invites(request.user)
 
         return Response(
             crewder_detail_payload(crewder, request.user), status=201
@@ -233,6 +243,7 @@ class CrewderJoinView(APIView):
                 status="accepted"
             )
             touch(request.user)
+            clear_pending_invites(request.user)
         return Response(crewder_detail_payload(crewder, request.user), status=201)
 
     def delete(self, request, crewder_id):
@@ -264,15 +275,30 @@ class CrewderInviteView(APIView):
             invitee = User.objects.get(pk=request.data.get("userId"), is_active=True)
         except (User.DoesNotExist, DjangoValidationError, ValueError, TypeError):
             raise NotFound("Member not found", code="user_not_found")
-        if invitee.id == request.user.id or is_member(crewder, invitee):
+        existing = membership_for(invitee)
+        if existing:
+            raise ValidationError(
+                "You already own a CREWDER!" if existing.is_owner
+                else "You are already a member of a CREWDER"
+            )
+        if invitee.id == request.user.id:
             raise ValidationError({"userId": "That member is already in the CREWDER."})
 
         invite, created = CrewderInvite.objects.update_or_create(
             crewder=crewder,
             invitee=invitee,
-            defaults={"inviter": request.user, "status": "pending"},
+            defaults={
+                "inviter": request.user,
+                "status": "pending",
+                "expires_at": timezone.now() + INVITE_TTL,
+            },
         )
-        return Response(invite_payload(invite), status=201 if created else 200)
+        payload = invite_payload(invite)
+        notify_user(
+            invitee.id,
+            {"kind": "invite", "crewderId": str(crewder.id), "invite": payload},
+        )
+        return Response(payload, status=201 if created else 200)
 
 
 class CrewderInviteDecisionView(APIView):
@@ -287,6 +313,8 @@ class CrewderInviteDecisionView(APIView):
             raise Conflict(
                 "This invitation is no longer pending", code="invite_not_pending"
             )
+        if invite.expires_at and invite.expires_at <= timezone.now():
+            raise Conflict("This invitation has expired", code="invite_expired")
         action = request.data.get("action")
         if action not in ("accept", "decline"):
             raise ValidationError({"action": "Use 'accept' or 'decline'."})
@@ -303,6 +331,7 @@ class CrewderInviteDecisionView(APIView):
             invite.save(update_fields=["status"])
             CrewderMember.objects.create(crewder=crewder, user=request.user)
             touch(request.user)
+            clear_pending_invites(request.user)
         return Response(crewder_detail_payload(crewder, request.user))
 
     def delete(self, request, crewder_id, invite_id):
@@ -337,6 +366,7 @@ class CrewderMessagesView(APIView):
             crewder.messages.select_related("author").order_by("-created_at")[:50]
         )
         rows.reverse()
+        mark_crewder_read(crewder, request.user)
         return Response(
             {"messages": [crewder_message_payload(row) for row in rows]}
         )
@@ -355,12 +385,20 @@ class CrewderMessagesView(APIView):
             crewder=crewder, author=request.user, body=body
         )
         payload = crewder_message_payload(message)
+        notification = {
+            "kind": "message",
+            "crewderId": str(crewder.id),
+            "crewder": crewder_snapshot(crewder),
+            "message": payload,
+        }
         channel_layer = get_channel_layer()
         if channel_layer is not None:
             async_to_sync(channel_layer.group_send)(
                 crewder_group_name(crewder.id),
                 {"type": "crewder.message", "message": payload},
             )
+        for member_id in crewder.members.values_list("user_id", flat=True):
+            notify_user(member_id, notification)
         return Response(payload, status=201)
 
 
@@ -368,13 +406,7 @@ class CrewderInviteListView(APIView):
     """GET /api/me/crewder-invites/ — invitations waiting for this member."""
 
     def get(self, request):
-        rows = (
-            CrewderInvite.objects.filter(
-                invitee=request.user, status="pending"
-            )
-            .select_related("crewder", "inviter")
-            .order_by("-created_at")
-        )
+        rows = active_invites(request.user).select_related("crewder", "inviter").order_by("-created_at")
         return Response({"invites": [invite_payload(row) for row in rows]})
 
 
@@ -444,6 +476,21 @@ class CrewderSuggestionDismissView(APIView):
             defaults={"completed_count": completed_event_count(request.user)},
         )
         return Response({"dismissed": True})
+
+
+class CrewderNotificationView(APIView):
+    """GET /api/me/crewder-notifications/ — invites + unread crew chat."""
+
+    def get(self, request):
+        invites = active_invites(request.user).count()
+        messages = unread_crewder_count(request.user) - invites
+        return Response(
+            {
+                "invites": invites,
+                "unreadMessages": max(0, messages),
+                "total": invites + max(0, messages),
+            }
+        )
 
 
 class CrewderRankingView(APIView):

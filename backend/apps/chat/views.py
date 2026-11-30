@@ -95,10 +95,12 @@ class PlanMessagesView(APIView):
 
 
 def _raise_dm_error(error: DMError) -> None:
-    if error.code in {"not_friends", "not_plan_member"}:
+    if error.code in {"not_friends", "not_plan_member", "not_crewder_owner", "already_in_crewder"}:
         raise PermissionDenied(error.message, code=error.code)
-    if error.code == "plan_not_found":
+    if error.code in {"plan_not_found", "crewder_not_found"}:
         raise NotFound(error.message, code=error.code)
+    if error.code in {"crewder_full", "multiple_invites"}:
+        raise Conflict(error.message, code=error.code)
     if error.code == "plan_not_active":
         raise Conflict(error.message, code=error.code)
     raise ValidationError({"detail": error.message})
@@ -169,6 +171,7 @@ class ConversationMessagesView(APIView):
                 request.user,
                 body=request.data.get("body", ""),
                 plan_id=request.data.get("planId"),
+                crewder_id=request.data.get("crewderId"),
             )
         except DMError as error:
             _raise_dm_error(error)

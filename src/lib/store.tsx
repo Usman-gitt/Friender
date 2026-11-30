@@ -63,6 +63,9 @@ interface AppContextValue {
   setTheme: (theme: Theme) => void
   /** Unread private messages across every thread, for the nav badge. */
   unreadTotal: number
+  /** Unread CREWDER invites + crew chat messages. */
+  crewderUnreadTotal: number
+  syncCrewderUnread: () => Promise<void>
   setConversationUnread: (conversationId: string, count: number) => void
   clearConversationUnread: (conversationId: string) => void
   syncUnread: (conversations: DirectConversation[]) => void
@@ -100,6 +103,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [inboxVersion, setInboxVersion] = useState(0)
   const [theme, setTheme] = useState<Theme>(readTheme)
   const [unread, setUnread] = useState<Record<string, number>>({})
+  const [crewderUnread, setCrewderUnread] = useState(0)
   const toastId = useRef(0)
   const meIdRef = useRef<string | null>(null)
 
@@ -151,6 +155,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (conversation.unreadCount > 0) next[conversation.id] = conversation.unreadCount
     }
     setUnread(next)
+  }, [])
+
+  const syncCrewderUnread = useCallback(async () => {
+    try {
+      const data = await api.crewderNotifications()
+      setCrewderUnread(data.total)
+    } catch {
+      // Badge refresh is best-effort.
+    }
   }, [])
 
   const unreadTotal = useMemo(
@@ -250,6 +263,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!meId) {
       setUnread({})
+      setCrewderUnread(0)
       return
     }
     let alive = true
@@ -261,10 +275,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         // A failed badge refresh is not worth interrupting anyone over.
       })
+    void syncCrewderUnread()
     return () => {
       alive = false
     }
-  }, [meId, syncUnread])
+  }, [meId, syncUnread, syncCrewderUnread])
 
   // One inbox socket per session: every private message lands here, whichever
   // thread it belongs to, so the Messages badge stays live on every page.
@@ -290,6 +305,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const data = JSON.parse(event.data) as {
             type?: string
             message?: DirectMessage
+            payload?: { kind?: string; authorId?: string }
           }
           if (
             data.type === 'dm.message' &&
@@ -301,6 +317,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
               ...current,
               [conversationId]: (current[conversationId] ?? 0) + 1,
             }))
+            setInboxVersion((value) => value + 1)
+          } else if (data.type === 'crewder.notification' && data.payload) {
+            setCrewderUnread((value) => value + 1)
             setInboxVersion((value) => value + 1)
           }
         } catch {
@@ -537,6 +556,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       setTheme,
       unreadTotal,
+      crewderUnreadTotal: crewderUnread,
+      syncCrewderUnread,
       setConversationUnread,
       clearConversationUnread,
       syncUnread,
@@ -565,6 +586,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       setTheme,
       unreadTotal,
+      crewderUnread,
+      syncCrewderUnread,
       setConversationUnread,
       clearConversationUnread,
       syncUnread,

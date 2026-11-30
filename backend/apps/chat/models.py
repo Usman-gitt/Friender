@@ -84,6 +84,7 @@ class DirectConversation(models.Model):
 class DirectMessageKind(models.TextChoices):
     TEXT = "text", "Text"
     INVITE = "invite", "Plan invite"
+    CREWDER = "crewder", "Crewder invite"
 
 
 class DirectMessage(models.Model):
@@ -108,6 +109,13 @@ class DirectMessage(models.Model):
     )
     plan = models.ForeignKey(
         "plans.Plan",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="direct_invites",
+    )
+    crewder = models.ForeignKey(
+        "crewder.Crewder",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,

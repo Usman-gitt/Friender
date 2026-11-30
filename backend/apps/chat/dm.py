@@ -6,6 +6,8 @@ from django.utils import timezone
 
 from apps.accounts.avatars import avatar_url
 from apps.accounts.friends import are_friends
+from apps.crewder.models import Crewder, CrewderInvite
+from apps.crewder.services import crewder_snapshot, notify_user
 from apps.plans.models import MemberStatus, Plan, PlanMember, PlanStatus
 
 from .models import (
@@ -80,6 +82,7 @@ def direct_message_payload(message: DirectMessage) -> dict:
         "body": message.body,
         "kind": message.kind,
         "plan": plan_invite_payload(message.plan) if message.plan_id else None,
+        "crewder": crewder_snapshot(message.crewder) if message.crewder_id else None,
         "createdAt": message.created_at.isoformat(),
     }
 
@@ -104,7 +107,7 @@ def get_or_create_conversation(first, second) -> tuple[DirectConversation, bool]
 def conversation_payload(conversation: DirectConversation, viewer) -> dict:
     other = conversation.other_user(viewer)
     last = (
-        conversation.messages.select_related("author", "plan__host")
+        conversation.messages.select_related("author", "plan__host", "crewder__owner")
         .prefetch_related("plan__members")
         .order_by("-created_at")
         .first()
@@ -142,6 +145,7 @@ def create_direct_message(
     *,
     body: str = "",
     plan_id=None,
+    crewder_id=None,
 ) -> DirectMessage:
     """Validate and store a message. Raises DMError with a user-facing reason."""
     other = conversation.other_user(author)
@@ -150,6 +154,10 @@ def create_direct_message(
 
     body = (body or "").strip()
     plan = None
+    crewder = None
+
+    if plan_id and crewder_id:
+        raise DMError("multiple_invites", "Send one invite at a time.")
 
     if plan_id:
         try:
@@ -175,6 +183,47 @@ def create_direct_message(
                 f"Invite notes are limited to {MAX_INVITE_NOTE_LENGTH} characters.",
             )
         kind = DirectMessageKind.INVITE
+    elif crewder_id:
+        try:
+            crewder = Crewder.objects.select_related("owner").get(pk=crewder_id)
+        except (Crewder.DoesNotExist, DjangoValidationError, ValueError):
+            raise DMError("crewder_not_found", "That CREWDER no longer exists.")
+        if crewder.owner_id != author.id:
+            raise DMError(
+                "not_crewder_owner", "Only the CREWDER owner can send crew invites."
+            )
+        from apps.crewder.rules import INVITE_TTL, membership_for
+
+        if membership_for(other):
+            raise DMError(
+                "already_in_crewder",
+                "That friend is already in a CREWDER.",
+            )
+        if crewder.members.count() >= crewder.max_members:
+            raise DMError("crewder_full", "That CREWDER is full.")
+        if len(body) > MAX_INVITE_NOTE_LENGTH:
+            raise DMError(
+                "message_too_long",
+                f"Invite notes are limited to {MAX_INVITE_NOTE_LENGTH} characters.",
+            )
+        kind = DirectMessageKind.CREWDER
+        CrewderInvite.objects.update_or_create(
+            crewder=crewder,
+            invitee=other,
+            defaults={
+                "inviter": author,
+                "status": "pending",
+                "expires_at": timezone.now() + INVITE_TTL,
+            },
+        )
+        notify_user(
+            other.id,
+            {
+                "kind": "invite",
+                "crewderId": str(crewder.id),
+                "invite": crewder_snapshot(crewder),
+            },
+        )
     else:
         if not body:
             raise DMError("empty_message", "Message cannot be empty.")
@@ -191,10 +240,13 @@ def create_direct_message(
         body=body,
         kind=kind,
         plan=plan,
+        crewder=crewder,
     )
     DirectConversation.objects.filter(pk=conversation.pk).update(updated_at=timezone.now())
     return (
-        DirectMessage.objects.select_related("author", "plan__host")
+        DirectMessage.objects.select_related(
+            "author", "plan__host", "crewder__owner"
+        )
         .prefetch_related("plan__members")
         .get(pk=message.pk)
     )

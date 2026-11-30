@@ -9,6 +9,7 @@ import {
   MessageCircle,
   RefreshCw,
   Trophy,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import clsx from 'clsx'
@@ -22,6 +23,7 @@ import type {
 
 const CATEGORY_ICONS: Record<AchievementCategory['id'], LucideIcon> = {
   messages: MessageCircle,
+  crewder: UsersRound,
   hosted: CalendarPlus,
   joined: CalendarCheck,
   likes: Heart,
@@ -235,6 +237,7 @@ export function Achievements() {
             </span>
             <span className="text-[10.5px] text-muted">
               {formatCount(data.stats.messagesSent)} messages ·{' '}
+              {formatCount(data.stats.crewderJoined)} crews ·{' '}
               {formatCount(data.stats.eventsHosted)} hosted ·{' '}
               {formatCount(data.stats.eventsJoined)} joined ·{' '}
               {formatCount(data.stats.likesReceived)} likes ·{' '}

@@ -105,7 +105,7 @@ export interface Achievement {
 }
 
 export interface AchievementCategory {
-  id: 'messages' | 'hosted' | 'joined' | 'likes' | 'views'
+  id: 'messages' | 'crewder' | 'hosted' | 'joined' | 'likes' | 'views'
   label: string
   description: string
   current: number
@@ -118,6 +118,7 @@ export interface AchievementCategory {
 export interface AchievementsResponse {
   stats: {
     messagesSent: number
+    crewderJoined: number
     eventsHosted: number
     eventsJoined: number
     likesReceived: number
@@ -279,7 +280,7 @@ export interface PlanInvite {
   host: UserSummary
 }
 
-export type DirectMessageKind = 'text' | 'invite'
+export type DirectMessageKind = 'text' | 'invite' | 'crewder'
 
 /** One private message between two friends. */
 export interface DirectMessage {
@@ -291,6 +292,8 @@ export interface DirectMessage {
   kind: DirectMessageKind
   /** Present when `kind` is `invite`. */
   plan: PlanInvite | null
+  /** Present when `kind` is `crewder`. */
+  crewder: CrewderInviteEmbed | null
   createdAt: string
 }
 
@@ -320,6 +323,16 @@ export type CrewderBadgeId =
   | 'spark'
   | 'shield'
   | 'crown'
+
+export interface CrewderInviteEmbed {
+  id: string
+  name: string
+  badge: CrewderBadgeId | ''
+  visibility: CrewderVisibility
+  memberCount: number
+  maxMembers: number
+  owner: UserSummary
+}
 
 export interface Crewder {
   id: string
@@ -353,6 +366,7 @@ export interface CrewderInvite {
   badge: CrewderBadgeId | ''
   memberCount: number
   inviter: UserSummary
+  expiresAt: string | null
   createdAt: string
 }
 
@@ -385,4 +399,10 @@ export interface CrewderSuggestion {
 
 export interface CrewderRanking extends Crewder {
   position: number
+}
+
+export interface CrewderNotifications {
+  invites: number
+  unreadMessages: number
+  total: number
 }

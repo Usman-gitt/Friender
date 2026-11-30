@@ -15,12 +15,15 @@ import {
 } from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from '../components/Avatar'
+import { CrewderAvatar } from '../components/CrewderAvatar'
 import { Button, IconButton } from '../components/ui'
 import { api, getAccessToken } from '../lib/api'
 import { categoryById } from '../lib/categories'
 import { formatPlanTime, formatRelative } from '../lib/format'
 import { useApp } from '../lib/store'
 import type {
+  Crewder,
+  CrewderInviteEmbed,
   DirectConversation,
   DirectMessage,
   FriendRequest,
@@ -70,6 +73,9 @@ function previewText(message: DirectMessage | null): string {
   if (!message) return 'Say hi 👋'
   if (message.kind === 'invite') {
     return message.plan ? `📅 Invite · ${message.plan.title}` : '📅 Plan invite'
+  }
+  if (message.kind === 'crewder') {
+    return message.crewder ? `🫂 CREWDER · ${message.crewder.name}` : '🫂 CREWDER invite'
   }
   return message.body
 }
@@ -126,6 +132,59 @@ function InviteEmbed({ invite, mine }: { invite: PlanInvite; mine: boolean }) {
           {invite.memberCount}/{invite.maxPeople} going · host {invite.host.displayName}
         </span>
         <span className={mine ? 'text-white' : 'text-brand'}>View →</span>
+      </div>
+    </Link>
+  )
+}
+
+function CrewderEmbed({
+  invite,
+  mine,
+}: {
+  invite: CrewderInviteEmbed
+  mine: boolean
+}) {
+  return (
+    <Link
+      to={`/crewder/${invite.id}`}
+      className={clsx(
+        'mt-1.5 block w-full max-w-[320px] rounded-2xl border p-3 text-left transition',
+        mine
+          ? 'border-white/25 bg-white/10 text-white hover:bg-white/15'
+          : 'border-brand/25 bg-card text-ink shadow-sm hover:border-brand/50 hover:shadow-md',
+      )}
+    >
+      <div className="flex items-center gap-2.5">
+        <CrewderAvatar badge={invite.badge} size="sm" />
+        <div className="min-w-0">
+          <p
+            className={clsx(
+              'text-[9px] font-bold uppercase tracking-[0.16em]',
+              mine ? 'text-white/70' : 'text-brand',
+            )}
+          >
+            CREWDER invite
+          </p>
+          <p className="mt-0.5 truncate text-[13px] font-bold">{invite.name}</p>
+        </div>
+      </div>
+      <p
+        className={clsx(
+          'mt-2 text-[10.5px] leading-relaxed',
+          mine ? 'text-white/75' : 'text-muted',
+        )}
+      >
+        {invite.memberCount}/{invite.maxMembers} members ·{' '}
+        {invite.visibility === 'open' ? 'Open to everyone' : 'Invite only'}
+      </p>
+      <div
+        className={clsx(
+          'mt-2 flex items-center justify-between gap-2 border-t pt-2 text-[10px] font-semibold',
+          mine ? 'border-white/20 text-white/80' : 'border-line text-muted',
+        )}
+      >
+        <span>Owner @{invite.owner.handle}</span>
+        <span className={mine ? 'text-white' : 'text-brand'}>Open →</span>
       </div>
     </Link>
   )
@@ -228,6 +287,86 @@ function PlanPicker({
   )
 }
 
+function CrewderPicker({
+  onPick,
+  onClose,
+}: {
+  onPick: (crewder: Crewder) => void
+  onClose: () => void
+}) {
+  const [crewders, setCrewders] = useState<Crewder[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    api
+      .crewders({ scope: 'mine' })
+      .then((rows) => {
+        if (alive) setCrewders(rows.filter((row) => row.canManage))
+      })
+      .catch((err: unknown) => {
+        if (!alive) return
+        setCrewders([])
+        setError(err instanceof Error ? err.message : 'Could not load your CREWDERs')
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  return (
+    <div className="border-t border-line bg-input/70 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
+          Invite to your CREWDER
+        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close CREWDER picker"
+          className="press grid h-7 w-7 place-items-center rounded-full border border-line bg-card text-muted hover:text-ink"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {crewders === null ? (
+        <div className="flex items-center gap-2 rounded-xl border border-line bg-card p-3 text-[11.5px] text-muted">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading your CREWDERs…
+        </div>
+      ) : crewders.length === 0 ? (
+        <p className="rounded-xl border border-line bg-card p-3 text-[11.5px] leading-relaxed text-muted">
+          {error ?? 'Only CREWDER owners can send crew invites. Create a CREWDER first.'}
+        </p>
+      ) : (
+        <ul className="max-h-52 space-y-1.5 overflow-y-auto">
+          {crewders.map((crewder) => (
+            <li key={crewder.id}>
+              <button
+                type="button"
+                onClick={() => onPick(crewder)}
+                className="press flex w-full items-center gap-2.5 rounded-xl border border-line bg-card p-2.5 text-left hover:border-brand/40"
+              >
+                <CrewderAvatar badge={crewder.badge} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12px] font-bold text-ink">
+                    {crewder.name}
+                  </span>
+                  <span className="block truncate text-[10px] text-muted">
+                    {crewder.memberCount}/{crewder.maxMembers} members ·{' '}
+                    {crewder.visibility === 'open' ? 'Open' : 'Invite only'}
+                  </span>
+                </span>
+                <UserPlus className="h-4 w-4 shrink-0 text-brand" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function DirectThread({
   conversation,
   onBack,
@@ -245,6 +384,7 @@ function DirectThread({
   const [sending, setSending] = useState(false)
   const [connected, setConnected] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [inviteTab, setInviteTab] = useState<'plans' | 'crewder'>('plans')
 
   const socketRef = useRef<WebSocket | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
@@ -349,10 +489,13 @@ function DirectThread({
   }, [messages, loading])
 
   const send = useCallback(
-    async (body: string, planId?: string): Promise<boolean> => {
+    async (
+      body: string,
+      invite?: { planId?: string; crewderId?: string },
+    ): Promise<boolean> => {
       const socket = socketRef.current
       if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify(planId ? { body, planId } : { body }))
+        socket.send(JSON.stringify({ body, ...invite }))
         return true
       }
 
@@ -360,7 +503,7 @@ function DirectThread({
       try {
         const message = await api.sendDirectMessage(conversation.id, {
           body,
-          planId,
+          ...invite,
         })
         setMessages((current) => mergeMessage(current, message))
         return true
@@ -388,10 +531,20 @@ function DirectThread({
   async function pickPlan(plan: Plan) {
     setPickerOpen(false)
     const note = draft.trim()
-    const ok = await send(note, plan.id)
+    const ok = await send(note, { planId: plan.id })
     if (ok) {
       setDraft('')
       notify(`Invite sent to ${conversation.other.displayName.split(' ')[0]} 📅`)
+    }
+  }
+
+  async function pickCrewder(crewder: Crewder) {
+    setPickerOpen(false)
+    const note = draft.trim()
+    const ok = await send(note, { crewderId: crewder.id })
+    if (ok) {
+      setDraft('')
+      notify(`CREWDER invite sent to ${conversation.other.displayName.split(' ')[0]} 🫂`)
     }
   }
 
@@ -481,6 +634,8 @@ function DirectThread({
                   </div>
                   {message.kind === 'invite' && message.plan ? (
                     <InviteEmbed invite={message.plan} mine={mine} />
+                  ) : message.kind === 'crewder' && message.crewder ? (
+                    <CrewderEmbed invite={message.crewder} mine={mine} />
                   ) : (
                     <p
                       className={clsx(
@@ -506,7 +661,36 @@ function DirectThread({
       ) : null}
 
       {pickerOpen && canMessage ? (
-        <PlanPicker onPick={(plan) => void pickPlan(plan)} onClose={() => setPickerOpen(false)} />
+        <div>
+          <div className="flex gap-1 border-b border-line bg-input/40 p-2">
+            {(['plans', 'crewder'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setInviteTab(tab)}
+                className={clsx(
+                  'press flex-1 rounded-lg px-2 py-1.5 text-[10.5px] font-bold',
+                  inviteTab === tab
+                    ? 'bg-brand text-white'
+                    : 'text-muted hover:bg-card hover:text-ink',
+                )}
+              >
+                {tab === 'plans' ? 'Plan invite' : 'CREWDER invite'}
+              </button>
+            ))}
+          </div>
+          {inviteTab === 'plans' ? (
+            <PlanPicker
+              onPick={(plan) => void pickPlan(plan)}
+              onClose={() => setPickerOpen(false)}
+            />
+          ) : (
+            <CrewderPicker
+              onPick={(crewder) => void pickCrewder(crewder)}
+              onClose={() => setPickerOpen(false)}
+            />
+          )}
+        </div>
       ) : null}
 
       <form

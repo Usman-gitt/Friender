@@ -131,6 +131,7 @@ class DirectChatConsumer(AsyncJsonWebsocketConsumer):
     async def receive_json(self, content, **kwargs):
         body = (content or {}).get("body") or ""
         plan_id = (content or {}).get("planId")
+        crewder_id = (content or {}).get("crewderId")
 
         try:
             message, user_a_id, user_b_id = await self._save_message(
@@ -138,6 +139,7 @@ class DirectChatConsumer(AsyncJsonWebsocketConsumer):
                 self.conversation_id,
                 str(body),
                 plan_id,
+                crewder_id,
             )
         except DMError as error:
             await self.send_json(
@@ -168,7 +170,7 @@ class DirectChatConsumer(AsyncJsonWebsocketConsumer):
         return get_conversation_for(user, conversation_id)
 
     @database_sync_to_async
-    def _save_message(self, user_id, conversation_id, body, plan_id):
+    def _save_message(self, user_id, conversation_id, body, plan_id, crewder_id):
         try:
             user = User.objects.get(pk=user_id)
         except (User.DoesNotExist, DjangoValidationError, ValueError, TypeError):
@@ -181,6 +183,7 @@ class DirectChatConsumer(AsyncJsonWebsocketConsumer):
             user,
             body=body,
             plan_id=plan_id,
+            crewder_id=crewder_id,
         )
         return message, conversation.user_a_id, conversation.user_b_id
 
@@ -205,6 +208,11 @@ class InboxConsumer(AsyncJsonWebsocketConsumer):
 
     async def dm_message(self, event):
         await self.send_json({"type": "dm.message", "message": event["message"]})
+
+    async def crewder_notification(self, event):
+        await self.send_json(
+            {"type": "crewder.notification", "payload": event["payload"]}
+        )
 
 
 class CrewderChatConsumer(AsyncJsonWebsocketConsumer):

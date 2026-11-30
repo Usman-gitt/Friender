@@ -1,9 +1,19 @@
 """Payload helpers shared by CREWDER REST views and Channels consumers."""
 from django.db.models import Sum
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+from django.utils import timezone
 
 from apps.accounts.serializers import UserSummarySerializer
 
-from .models import Crewder, CrewderInvite, CrewderMember, CrewderMessage
+from .rules import active_invites
+from .models import (
+    Crewder,
+    CrewderInvite,
+    CrewderMember,
+    CrewderMessage,
+    CrewderRead,
+)
 
 MAX_CREWDER_DESCRIPTION = 160
 MAX_CREWDER_NAME = 32
@@ -25,7 +35,7 @@ def crewder_stats(crewder: Crewder) -> dict:
 def crewder_payload(crewder: Crewder, viewer) -> dict:
     stats = crewder_stats(crewder)
     membership = crewder.members.filter(user=viewer).first()
-    invite = crewder.invites.filter(invitee=viewer, status="pending").first()
+    invite = active_invites(viewer).filter(crewder=crewder).first()
     return {
         "id": str(crewder.id),
         "name": crewder.name,
@@ -85,6 +95,7 @@ def invite_payload(invite: CrewderInvite) -> dict:
         "badge": invite.crewder.badge,
         "memberCount": invite.crewder.members.count(),
         "inviter": user_summary(invite.inviter),
+        "expiresAt": invite.expires_at.isoformat() if invite.expires_at else None,
         "createdAt": invite.created_at.isoformat(),
     }
 
@@ -102,6 +113,53 @@ def crewder_message_payload(message: CrewderMessage) -> dict:
 
 def crewder_group_name(crewder_id) -> str:
     return f"crewder_{crewder_id}"
+
+
+def crewder_snapshot(crewder: Crewder) -> dict:
+    return {
+        "id": str(crewder.id),
+        "name": crewder.name,
+        "badge": crewder.badge,
+        "visibility": crewder.visibility,
+        "memberCount": crewder.members.count(),
+        "maxMembers": crewder.max_members,
+        "owner": user_summary(crewder.owner),
+    }
+
+
+def notify_user(user_id, payload: dict) -> None:
+    """Push a CREWDER notification to the shared inbox socket."""
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    async_to_sync(channel_layer.group_send)(
+        f"inbox_{user_id}", {"type": "crewder.notification", "payload": payload}
+    )
+
+
+def mark_crewder_read(crewder: Crewder, user) -> None:
+    CrewderRead.objects.update_or_create(
+        crewder=crewder, user=user, defaults={"last_read_at": timezone.now()}
+    )
+
+
+def unread_crewder_count(user) -> int:
+    """Unread crew chat messages plus live invitations."""
+    total = CrewderInvite.objects.filter(
+        invitee=user, status="pending", expires_at__gt=timezone.now()
+    ).count()
+    memberships = CrewderMember.objects.filter(user=user).select_related("crewder")
+    for membership in memberships:
+        read = CrewderRead.objects.filter(
+            crewder=membership.crewder, user=user
+        ).values_list("last_read_at", flat=True).first()
+        rows = membership.crewder.messages.exclude(author=user)
+        if read is not None:
+            rows = rows.filter(created_at__gt=read)
+        else:
+            rows = rows.filter(created_at__gt=membership.joined_at)
+        total += rows.count()
+    return total
 
 
 def is_member(crewder: Crewder, viewer) -> bool:

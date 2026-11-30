@@ -8,9 +8,10 @@ from friender.exceptions import Conflict
 from apps.plans.models import MemberStatus, Plan, PlanStatus
 from django.db.models import Q
 
-from .models import CrewderCooldown, CrewderMember
+from .models import CrewderCooldown, CrewderInvite, CrewderMember
 
 COOLDOWN = timedelta(hours=1)
+INVITE_TTL = timedelta(days=7)
 
 
 def membership_for(user):
@@ -52,6 +53,17 @@ def touch(user) -> None:
     record, _ = CrewderCooldown.objects.get_or_create(user=user)
     record.last_change_at = timezone.now()
     record.save(update_fields=["last_change_at"])
+
+
+def clear_pending_invites(user) -> None:
+    """Joining/creating a crew cancels every invite the member still had."""
+    CrewderInvite.objects.filter(invitee=user, status="pending").delete()
+
+
+def active_invites(user):
+    return CrewderInvite.objects.filter(
+        invitee=user, status="pending", expires_at__gt=timezone.now()
+    )
 
 
 def completed_event_count(user) -> int:

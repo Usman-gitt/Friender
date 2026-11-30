@@ -28,7 +28,7 @@ const tabs = [
 ]
 
 export function AppShell() {
-  const { me, logout, unreadTotal } = useApp()
+  const { me, logout, unreadTotal, crewderUnreadTotal } = useApp()
   const navigate = useNavigate()
 
   async function handleSignOut() {
@@ -64,6 +64,11 @@ export function AppShell() {
                   {tab.to === '/messages' && unreadTotal > 0 ? (
                     <span className="absolute -right-1.5 -top-1.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-danger px-0.5 text-[8px] font-bold leading-none text-white">
                       {unreadTotal > 9 ? '9+' : unreadTotal}
+                    </span>
+                  ) : null}
+                  {tab.to === '/crewder' && crewderUnreadTotal > 0 ? (
+                    <span className="absolute -right-1.5 -top-1.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-danger px-0.5 text-[8px] font-bold leading-none text-white">
+                      {crewderUnreadTotal > 9 ? '9+' : crewderUnreadTotal}
                     </span>
                   ) : null}
                 </span>

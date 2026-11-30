@@ -26,7 +26,7 @@ function messageTime(iso: string): string {
 
 /** CREWDER chat is deliberately separate: its messages never reach achievements. */
 export function CrewderChat({ crewderId }: { crewderId: string }) {
-  const { me, notify } = useApp()
+  const { me, notify, syncCrewderUnread } = useApp()
   const [messages, setMessages] = useState<CrewderMessage[]>([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState('')
@@ -43,6 +43,7 @@ export function CrewderChat({ crewderId }: { crewderId: string }) {
         if (!alive) return
         setMessages(history)
         setLoading(false)
+        void syncCrewderUnread()
       })
       .catch((error: unknown) => {
         if (!alive) return
@@ -55,7 +56,7 @@ export function CrewderChat({ crewderId }: { crewderId: string }) {
     return () => {
       alive = false
     }
-  }, [crewderId, notify])
+  }, [crewderId, notify, syncCrewderUnread])
 
   useEffect(() => {
     const token = getAccessToken()

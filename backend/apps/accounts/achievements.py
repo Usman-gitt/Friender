@@ -9,6 +9,8 @@ from django.db.models import Q
 from apps.chat.models import DirectMessage, PlanMessage
 from apps.plans.models import MemberRole, MemberStatus, Plan, PlanMember, PlanStatus
 
+from apps.crewder.models import CrewderMember
+
 from .models import ProfileLike, ProfileView
 
 # Each category owns one live counter. Milestones are (target, name, how-to).
@@ -24,6 +26,19 @@ ACHIEVEMENT_CATEGORIES = (
             (1000, "Conversation Starter", "Send 1,000 messages in group chats or private chats."),
             (10000, "Chat Captain", "Send 10,000 messages in group chats or private chats."),
             (100000, "Chat Legend", "Send 100,000 messages in group chats or private chats."),
+        ),
+    },
+    {
+        "id": "crewder",
+        "label": "CREWDER",
+        "description": "Crews you have joined or created.",
+        "stat": "crewderJoined",
+        "milestones": (
+            (1, "First Crew", "Join or create your first CREWDER."),
+            (5, "Crew Regular", "Join or create 5 CREWDERs over time."),
+            (25, "Crew Connector", "Join or create 25 CREWDERs over time."),
+            (100, "Community Builder", "Join or create 100 CREWDERs over time."),
+            (250, "Crew Legend", "Join or create 250 CREWDERs over time."),
         ),
     },
     {
@@ -101,6 +116,7 @@ def user_stats(user) -> dict:
             PlanMessage.objects.filter(author=user).count()
             + DirectMessage.objects.filter(author=user).count()
         ),
+        "crewderJoined": CrewderMember.objects.filter(user=user).count(),
         "eventsHosted": hosted,
         "eventsJoined": joined,
         "likesReceived": ProfileLike.objects.filter(profile=user).count(),

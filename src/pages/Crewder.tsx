@@ -272,7 +272,7 @@ function CrewderCard({
 export function Crewder() {
   const { crewderId } = useParams<{ crewderId?: string }>()
   const navigate = useNavigate()
-  const { me, notify } = useApp()
+  const { me, notify, syncCrewderUnread, crewderUnreadTotal } = useApp()
 
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
@@ -308,6 +308,7 @@ export function Crewder() {
         setCrewders(rows)
         setInvites(pending)
         setLoading(false)
+        void syncCrewderUnread()
       })
       .catch((error: unknown) => {
         if (!alive) return
@@ -317,7 +318,7 @@ export function Crewder() {
     return () => {
       alive = false
     }
-  }, [filter, version, notify])
+  }, [filter, version, notify, syncCrewderUnread])
 
   useEffect(() => {
     if (!crewderId) {
@@ -416,6 +417,19 @@ export function Crewder() {
         </Button>
       </div>
 
+      {crewderUnreadTotal > 0 ? (
+        <button
+          type="button"
+          onClick={() => setFilter('invites')}
+          className="press mt-3 flex w-full items-center justify-between gap-3 rounded-xl border border-brand/25 bg-brand/10 px-4 py-2.5 text-left text-[11.5px] font-semibold text-brand"
+        >
+          <span>
+            {crewderUnreadTotal} new CREWDER notification{crewderUnreadTotal === 1 ? '' : 's'} — invites and crew messages
+          </span>
+          <span className="shrink-0">View →</span>
+        </button>
+      ) : null}
+
       <div className="mt-5 flex flex-wrap gap-1.5">
         {FILTERS.map((entry) => (
           <button
@@ -464,6 +478,11 @@ export function Crewder() {
                   <p className="text-[10.5px] text-muted">
                     Invited by {invite.inviter.displayName} · {invite.memberCount} members
                   </p>
+                  {invite.expiresAt ? (
+                    <p className="text-[10px] text-disabled">
+                      Expires {new Date(invite.expiresAt).toLocaleDateString()}
+                    </p>
+                  ) : null}
                 </div>
                 <Button
                   size="sm"

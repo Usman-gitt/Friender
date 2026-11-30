@@ -160,6 +160,7 @@ so existing accounts get their history immediately.
 {
   "stats": {
     "messagesSent": 42,
+    "crewderJoined": 1,
     "eventsHosted": 3,
     "eventsJoined": 7,
     "likesReceived": 12,
@@ -189,15 +190,19 @@ so existing accounts get their history immediately.
 }
 ```
 
-Categories, in order: `messages`, `hosted`, `joined`, `likes`, `views` — five
-milestones each (targets 5/250/1,000/10,000/100,000 messages,
-1/5/25/100/250 hosted, 1/5/25/100/250 joined, 10/50/250/1,000/5,000 likes,
+Categories, in order: `messages`, `crewder`, `hosted`, `joined`, `likes`,
+`views` — five milestones each (targets 5/250/1,000/10,000/100,000 messages,
+1/5/25/100/250 crews joined or created, 1/5/25/100/250 hosted,
+1/5/25/100/250 joined, 10/50/250/1,000/5,000 likes,
 100/1,000/5,000/10,000/25,000 views).
 
 Counters only include real activity:
 
 - `messagesSent` — messages the user posted in plan group chats **plus** private
-  messages they sent in DMs. Both kinds count together.
+  messages they sent in DMs. Both kinds count together. CREWDER chat messages
+  never count.
+- `crewderJoined` — CREWDER memberships the member created or joined. Each
+  membership counts once, even after leaving.
 - `eventsHosted` — plans they host that the host confirmed as `completed`.
   Cancelled plans and plans still waiting for a host check-in never count.
 - `eventsJoined` — memberships with `status=joined` on those same confirmed
@@ -801,7 +806,7 @@ Threads, most recently active first:
 }
 ```
 
-`kind` is `text` or `invite`. `unreadCount` counts messages from the other
+`kind` is `text`, `invite` (plan) or `crewder`. `unreadCount` counts messages from the other
 person newer than this viewer's `last_read_at`.
 
 ### POST `/api/me/conversations/`
@@ -830,8 +835,10 @@ Fallback HTTP send. Body:
 ```
 
 `planId` is optional; when present the message becomes a plan-invite embed.
-Without it, `body` must be 1–2000 characters. Invite notes are limited to 500
-characters and `body` may be empty.
+`crewderId` is also optional and owner-only: it sends a CREWDER invite embed and
+creates a pending invitation for the recipient. Without either, `body` must be
+1–2000 characters. Invite notes are limited to 500 characters and `body` may be
+empty.
 
 An invite embed carries a viewer-safe snapshot of the plan — no `lat`, `lng`,
 `address` or `placeLabel`:
@@ -971,7 +978,14 @@ Joins an `open` CREWDER, or one you were invited to. `DELETE` leaves immediately
 
 ### POST `/api/crewders/{id}/invite/`
 
-Owner-only. Body `{ "userId": "…" }`. Returns the pending invite.
+Owner-only. Body `{ "userId": "…" }`. Returns the pending invite. Invitations
+expire after **7 days** (`expiresAt`), and joining or creating any CREWDER
+removes all of that member's pending invitations.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | — | Target already owns or belongs to a CREWDER |
+| `409` | `crewder_full` | The CREWDER is full |
 
 ### POST/DELETE `/api/crewders/{id}/invites/{invite_id}/`
 
@@ -1009,7 +1023,20 @@ Client send frame: `{ "body": "Hello crew" }`. Non-members are rejected with
 
 ### GET `/api/me/crewder-invites/`
 
-Pending invitations for the signed-in member.
+Pending, unexpired invitations for the signed-in member.
+
+### GET `/api/me/crewder-notifications/`
+
+Counts shown on the CREWDER nav badge:
+
+```json
+{ "invites": 2, "unreadMessages": 3, "total": 5 }
+```
+
+The inbox socket also emits `{"type":"crewder.notification","payload":{...}}`
+when an invitation arrives or someone posts in the member's CREWDER chat.
+Reading a CREWDER's chat history clears its unread message count.
+
 
 ### GET `/api/crewder-suggestions/`
 
