@@ -1,6 +1,11 @@
 from django.urls import re_path
 
-from .consumers import DirectChatConsumer, InboxConsumer, PlanChatConsumer
+from .consumers import (
+    CrewderChatConsumer,
+    DirectChatConsumer,
+    InboxConsumer,
+    PlanChatConsumer,
+)
 
 websocket_urlpatterns = [
     re_path(
@@ -12,4 +17,8 @@ websocket_urlpatterns = [
         DirectChatConsumer.as_asgi(),
     ),
     re_path(r"^ws/inbox/$", InboxConsumer.as_asgi()),
+    re_path(
+        r"^ws/crewder/(?P<crewder_id>[0-9a-fA-F-]{36})/$",
+        CrewderChatConsumer.as_asgi(),
+    ),
 ]

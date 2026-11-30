@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.crewder.ranks import award_completed_event
 
 from friender.exceptions import Conflict
 
@@ -470,6 +471,7 @@ class PlanOutcomeView(APIView):
                 plan.status = PlanStatus.COMPLETED
                 plan.host_prompt_snoozed_until = None
                 plan.save(update_fields=["status", "host_prompt_snoozed_until", "updated_at"])
+                award_completed_event(plan)
             else:
                 plan.status = PlanStatus.CANCELLED
                 plan.host_prompt_snoozed_until = None

@@ -910,6 +910,124 @@ badge and never carries history. Frames:
 The client increments unread only when `message.authorId` is not the signed-in
 user, then clears it when the thread is opened and read.
 
+## CREWDER and rankings
+
+A CREWDER is a group of **4–12 members** with one owner. Its visibility is
+`open` or `invite`, it has an optional description (up to 160 characters) and
+an optional badge (`leaf`, `flame`, `star`, `moon`, `bolt`, `wave`, `peak`,
+`coffee`, `compass`, `spark`, `shield`, `crown`). Only the owner can rename it,
+resize it (never below the current member count), change visibility or badge,
+invite members, kick members or delete it.
+
+### GET `/api/crewders/?visibility=all|open|invite&scope=all|mine|invites`
+
+Returns `{ "crewders": [...] }` sorted by rank points then name. Each row has
+`id`, `name`, `description`, `maxMembers`, `visibility`, `badge`, `owner`,
+`memberCount`, `rankPoints`, `isFull`, `isMember`, `canManage`, `canJoin`,
+`hasInvite` and `myRankPoints`.
+
+### POST `/api/crewders/`
+
+```json
+{
+  "name": "Sunday Walkers",
+  "description": "Casual walks, good company.",
+  "maxMembers": 8,
+  "visibility": "open",
+  "badge": "leaf"
+}
+```
+
+`maxMembers` must be 4–12. The creator becomes the owner and first member.
+Returns `201` with the detail object (including `members` and `invites`).
+
+### GET/PATCH/DELETE `/api/crewders/{id}/`
+
+`GET` returns the detail object. `PATCH` is owner-only and accepts any subset of
+the create fields; `DELETE` removes the CREWDER. Shrinking below the current
+member count is `409 crewder_size_too_small`.
+
+### POST/DELETE `/api/crewders/{id}/join/`
+
+Joins an `open` CREWDER, or one you were invited to. `409 crewder_full` when
+full, `403 crewder_invite_only` otherwise. `DELETE` leaves (owner cannot leave).
+
+### POST `/api/crewders/{id}/invite/`
+
+Owner-only. Body `{ "userId": "…" }`. Returns the pending invite.
+
+### POST/DELETE `/api/crewders/{id}/invites/{invite_id}/`
+
+The invitee posts `{ "action": "accept" }` or `"decline"`. Accepting adds them
+as a member. Either the invitee or the CREWDER owner can cancel with `DELETE`.
+
+### DELETE `/api/crewders/{id}/members/{user_id}/`
+
+Owner-only removal of a non-owner member.
+
+### GET/POST `/api/crewders/{id}/messages/`
+
+Member-only CREWDER group chat; latest 50 messages, oldest first. `POST` body
+`{ "body": "…" }` (1–1000 characters). **These messages are deliberately not
+counted in `messagesSent`.**
+
+### WebSocket `/ws/crewder/{id}/?token=<access-token>`
+
+Member-only real-time chat. Server frames:
+
+```json
+{ "type": "connected", "crewderId": "…" }
+```
+
+```json
+{ "type": "message", "message": { "…crewder message…" } }
+```
+
+```json
+{ "type": "error", "code": "empty_message", "message": "Message cannot be empty." }
+```
+
+Client send frame: `{ "body": "Hello crew" }`. Non-members are rejected with
+`4403`.
+
+### GET `/api/me/crewder-invites/`
+
+Pending invitations for the signed-in member.
+
+### GET `/api/crewder-suggestions/`
+
+After a host confirms an event as `completed`, each participant is offered up
+to three recent completed events to form or join a CREWDER for. Returns:
+
+```json
+{
+  "suggestions": [
+    { "planId": "…", "title": "Sunday walk", "city": "Warsaw", "startsAt": "2026-11-29T09:00:00Z", "categoryId": "hiking" }
+  ]
+}
+```
+
+### POST `/api/crewder-suggestions/{plan_id}/dismiss/`
+
+“No thanks”. The dismissal is stored per user and plan, so that event never
+suggests a CREWDER again.
+
+### GET `/api/rankings/crewders/`
+
+Top 50 CREWDERs by total rank points:
+
+```json
+{
+  "rankings": [
+    { "position": 1, "id": "…", "name": "Sunday Walkers", "badge": "leaf", "memberCount": 6, "rankPoints": 750, "…crewder fields…" }
+  ]
+}
+```
+
+When an event is confirmed `completed`, every host and joined member who belongs
+to a CREWDER adds **+250** rank points to that CREWDER. Only host-confirmed
+completions count.
+
 Envelope notes:
 
 - Every REST path is prefixed with `/api/`.
@@ -952,3 +1070,14 @@ Envelope notes:
 | `POST /api/conversations/{id}/read/` | `apps.chat.views.ConversationReadView` |
 | `WS /ws/dm/{id}/` | `apps.chat.consumers.DirectChatConsumer` |
 | `WS /ws/inbox/` | `apps.chat.consumers.InboxConsumer` |
+| `GET/POST /api/crewders/` | `apps.crewder.views.CrewderListView` |
+| `GET/PATCH/DELETE /api/crewders/{id}/` | `apps.crewder.views.CrewderDetailView` |
+| `POST/DELETE /api/crewders/{id}/join/` | `apps.crewder.views.CrewderJoinView` |
+| `POST /api/crewders/{id}/invite/` | `apps.crewder.views.CrewderInviteView` |
+| `POST/DELETE /api/crewders/{id}/invites/{id}/` | `apps.crewder.views.CrewderInviteDecisionView` |
+| `DELETE /api/crewders/{id}/members/{user_id}/` | `apps.crewder.views.CrewderKickView` |
+| `GET/POST /api/crewders/{id}/messages/` | `apps.crewder.views.CrewderMessagesView` |
+| `WS /ws/crewder/{id}/` | `apps.chat.consumers.CrewderChatConsumer` |
+| `GET /api/crewder-suggestions/` | `apps.crewder.views.CrewderSuggestionView` |
+| `POST /api/crewder-suggestions/{plan_id}/dismiss/` | `apps.crewder.views.CrewderSuggestionDismissView` |
+| `GET /api/rankings/crewders/` | `apps.crewder.views.CrewderRankingView` |

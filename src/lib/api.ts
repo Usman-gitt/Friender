@@ -2,6 +2,14 @@ import type {
   AchievementsResponse,
   CityOption,
   CreatePlanInput,
+  Crewder,
+  CrewderBadgeId,
+  CrewderDetail,
+  CrewderInvite,
+  CrewderMessage,
+  CrewderRanking,
+  CrewderSuggestion,
+  CrewderVisibility,
   DirectConversation,
   DirectMessage,
   FriendRequestsResponse,
@@ -461,5 +469,125 @@ export const api = {
 
   markConversationRead(conversationId: string): Promise<{ unreadCount: number }> {
     return request(`/conversations/${conversationId}/read/`, { method: 'POST' })
+  },
+
+  // ---------------------------------------------------------- crewder ---
+
+  async crewders(params?: {
+    visibility?: 'all' | CrewderVisibility
+    scope?: 'all' | 'mine' | 'invites'
+  }): Promise<Crewder[]> {
+    const query = new URLSearchParams()
+    if (params?.visibility && params.visibility !== 'all') query.set('visibility', params.visibility)
+    if (params?.scope && params.scope !== 'all') query.set('scope', params.scope)
+    const suffix = query.toString()
+    const data = await request<{ crewders: Crewder[] }>(`/crewders/${suffix ? `?${suffix}` : ''}`)
+    return data.crewders
+  },
+
+  crewder(id: string): Promise<CrewderDetail> {
+    return request<CrewderDetail>(`/crewders/${id}/`)
+  },
+
+  createCrewder(input: {
+    name: string
+    description?: string
+    maxMembers: number
+    visibility: CrewderVisibility
+    badge?: CrewderBadgeId | ''
+  }): Promise<CrewderDetail> {
+    return request<CrewderDetail>('/crewders/', { method: 'POST', body: input })
+  },
+
+  updateCrewder(
+    id: string,
+    patch: Partial<{
+      name: string
+      description: string
+      maxMembers: number
+      visibility: CrewderVisibility
+      badge: CrewderBadgeId | ''
+    }>,
+  ): Promise<CrewderDetail> {
+    return request<CrewderDetail>(`/crewders/${id}/`, { method: 'PATCH', body: patch })
+  },
+
+  deleteCrewder(id: string): Promise<void> {
+    return request<void>(`/crewders/${id}/`, { method: 'DELETE' })
+  },
+
+  joinCrewder(id: string): Promise<CrewderDetail> {
+    return request<CrewderDetail>(`/crewders/${id}/join/`, { method: 'POST' })
+  },
+
+  leaveCrewder(id: string): Promise<void> {
+    return request<void>(`/crewders/${id}/join/`, { method: 'DELETE' })
+  },
+
+  inviteToCrewder(id: string, userId: string): Promise<CrewderInvite> {
+    return request<CrewderInvite>(`/crewders/${id}/invite/`, {
+      method: 'POST',
+      body: { userId },
+    })
+  },
+
+  decideCrewderInvite(
+    crewderId: string,
+    inviteId: string,
+    action: 'accept' | 'decline',
+  ): Promise<CrewderDetail> {
+    return request<CrewderDetail>(`/crewders/${crewderId}/invites/${inviteId}/`, {
+      method: 'POST',
+      body: { action },
+    })
+  },
+
+  cancelCrewderInvite(crewderId: string, inviteId: string): Promise<void> {
+    return request<void>(`/crewders/${crewderId}/invites/${inviteId}/`, {
+      method: 'DELETE',
+    })
+  },
+
+  kickFromCrewder(crewderId: string, userId: string): Promise<void> {
+    return request<void>(`/crewders/${crewderId}/members/${userId}/`, {
+      method: 'DELETE',
+    })
+  },
+
+  async crewderInvites(): Promise<CrewderInvite[]> {
+    const data = await request<{ invites: CrewderInvite[] }>('/me/crewder-invites/')
+    return data.invites
+  },
+
+  async crewderMessages(crewderId: string): Promise<CrewderMessage[]> {
+    const data = await request<{ messages: CrewderMessage[] }>(
+      `/crewders/${crewderId}/messages/`,
+    )
+    return data.messages
+  },
+
+  sendCrewderMessage(crewderId: string, body: string): Promise<CrewderMessage> {
+    return request<CrewderMessage>(`/crewders/${crewderId}/messages/`, {
+      method: 'POST',
+      body: { body },
+    })
+  },
+
+  async crewderSuggestions(): Promise<CrewderSuggestion[]> {
+    const data = await request<{ suggestions: CrewderSuggestion[] }>(
+      '/crewder-suggestions/',
+    )
+    return data.suggestions
+  },
+
+  dismissCrewderSuggestion(planId: string): Promise<void> {
+    return request<void>(`/crewder-suggestions/${planId}/dismiss/`, {
+      method: 'POST',
+    })
+  },
+
+  async crewderRankings(): Promise<CrewderRanking[]> {
+    const data = await request<{ rankings: CrewderRanking[] }>('/rankings/crewders/')
+    return data.rankings
   },
 }

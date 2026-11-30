@@ -299,3 +299,85 @@ export interface DirectConversation {
   /** False after unfriending: history stays readable, sending is blocked. */
   canMessage: boolean
 }
+
+export type CrewderVisibility = 'open' | 'invite'
+
+export type CrewderBadgeId =
+  | 'leaf'
+  | 'flame'
+  | 'star'
+  | 'moon'
+  | 'bolt'
+  | 'wave'
+  | 'peak'
+  | 'coffee'
+  | 'compass'
+  | 'spark'
+  | 'shield'
+  | 'crown'
+
+export interface Crewder {
+  id: string
+  name: string
+  description: string
+  maxMembers: number
+  visibility: CrewderVisibility
+  badge: CrewderBadgeId | ''
+  owner: UserSummary
+  createdAt: string
+  memberCount: number
+  rankPoints: number
+  isFull: boolean
+  isMember: boolean
+  canManage: boolean
+  canJoin: boolean
+  hasInvite: boolean
+  myRankPoints: number
+}
+
+export interface CrewderMember extends UserSummary {
+  isOwner: boolean
+  rankPoints: number
+  joinedAt: string
+}
+
+export interface CrewderInvite {
+  id: string
+  crewderId: string
+  crewderName: string
+  badge: CrewderBadgeId | ''
+  memberCount: number
+  inviter: UserSummary
+  createdAt: string
+}
+
+export interface CrewderDetail extends Crewder {
+  members: CrewderMember[]
+  invites: Array<{
+    id: string
+    user: UserSummary
+    status: 'pending' | 'accepted' | 'declined'
+    createdAt: string
+  }>
+}
+
+export interface CrewderMessage {
+  id: string
+  crewderId: string
+  authorId: string
+  author: UserSummary
+  body: string
+  createdAt: string
+}
+
+export interface CrewderSuggestion {
+  planId: string
+  title: string
+  city: string
+  startsAt: string
+  categoryId: CategoryId
+}
+
+export interface CrewderRanking extends Crewder {
+  position: number
+}

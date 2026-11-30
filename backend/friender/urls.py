@@ -17,6 +17,7 @@ urlpatterns = [
     path("api/", include("apps.accounts.urls")),
     path("api/", include("apps.plans.urls")),
     path("api/", include("apps.chat.urls")),
+    path("api/", include("apps.crewder.urls")),
 ]
 
 # Daphne (the Docker entrypoint) does not serve static files itself. In debug

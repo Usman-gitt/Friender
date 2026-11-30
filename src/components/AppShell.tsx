@@ -1,8 +1,18 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { CalendarCheck, Compass, LogOut, MessageSquare, Plus, User } from 'lucide-react'
+import {
+  CalendarCheck,
+  Compass,
+  LogOut,
+  MessageSquare,
+  Plus,
+  Trophy,
+  User,
+  UsersRound,
+} from 'lucide-react'
 import clsx from 'clsx'
 import { Avatar } from './Avatar'
 import { CompletionPrompt } from './CompletionPrompt'
+import { CrewderPrompt } from './CrewderPrompt'
 import { Logo } from './Logo'
 import { Toast } from './Toast'
 import { ThemeSwitch } from './ThemeSwitch'
@@ -12,6 +22,8 @@ const tabs = [
   { to: '/', label: 'Discover', icon: Compass, end: true },
   { to: '/plans', label: 'Your plans', icon: CalendarCheck, end: false },
   { to: '/messages', label: 'Messages', icon: MessageSquare, end: false },
+  { to: '/crewder', label: 'CREWDER', icon: UsersRound, end: false },
+  { to: '/rankings', label: 'Rankings', icon: Trophy, end: false },
   { to: '/profile', label: 'Profile', icon: User, end: false },
 ]
 
@@ -27,12 +39,12 @@ export function AppShell() {
   return (
     <div className="app-bg min-h-dvh text-ink">
       <header className="sticky top-0 z-40 border-b border-line bg-card/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-5xl items-center gap-2 px-4 md:px-8">
-          <Link to="/" className="press mr-1 shrink-0" aria-label="Friender home">
+        <div className="flex h-16 w-full items-center gap-1.5 px-3 sm:px-5">
+          <Link to="/" className="press mr-0.5 shrink-0" aria-label="Friender home">
             <Logo />
           </Link>
 
-          <nav className="flex items-center gap-1">
+          <nav className="mx-auto flex min-w-0 items-center gap-0.5 sm:gap-1">
             {tabs.map((tab) => (
               <NavLink
                 key={tab.to}
@@ -40,7 +52,7 @@ export function AppShell() {
                 end={tab.end}
                 className={({ isActive }) =>
                   clsx(
-                    'press flex items-center gap-2 rounded-xl px-2.5 py-2 text-[12.5px] font-semibold',
+                    'press flex items-center gap-1.5 rounded-xl px-2 py-2 text-[11.5px] font-semibold lg:px-2.5 lg:text-[12px]',
                     isActive
                       ? 'bg-brand text-white'
                       : 'text-muted hover:bg-input hover:text-ink',
@@ -55,12 +67,12 @@ export function AppShell() {
                     </span>
                   ) : null}
                 </span>
-                <span className="hidden sm:inline">{tab.label}</span>
+                <span className="hidden lg:inline">{tab.label}</span>
               </NavLink>
             ))}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <ThemeSwitch />
             <Link
               to="/create"
@@ -101,6 +113,7 @@ export function AppShell() {
 
       <Toast />
       <CompletionPrompt />
+      <CrewderPrompt />
     </div>
   )
 }

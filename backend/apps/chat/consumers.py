@@ -3,6 +3,8 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.core.exceptions import ValidationError as DjangoValidationError
 
 from apps.accounts.models import User
+from apps.crewder.models import Crewder, CrewderMember, CrewderMessage
+from apps.crewder.services import crewder_group_name, crewder_message_payload
 from apps.plans.models import MemberStatus, Plan, PlanMember, PlanStatus
 
 from .dm import (
@@ -203,3 +205,87 @@ class InboxConsumer(AsyncJsonWebsocketConsumer):
 
     async def dm_message(self, event):
         await self.send_json({"type": "dm.message", "message": event["message"]})
+
+
+class CrewderChatConsumer(AsyncJsonWebsocketConsumer):
+    """ws://host/ws/crewder/<crewder-id>/?token=<access-token>"""
+
+    async def connect(self):
+        user = self.scope.get("user")
+        if user is None or not user.is_authenticated:
+            await self.close(code=4401)
+            return
+
+        self.crewder_id = self.scope["url_route"]["kwargs"]["crewder_id"]
+        if not await self._is_member(user.id, self.crewder_id):
+            await self.close(code=4403)
+            return
+
+        self.group_name = crewder_group_name(self.crewder_id)
+        await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self.accept()
+        await self.send_json(
+            {"type": "connected", "crewderId": str(self.crewder_id)}
+        )
+
+    async def disconnect(self, code):
+        if hasattr(self, "group_name"):
+            await self.channel_layer.group_discard(self.group_name, self.channel_name)
+
+    async def receive_json(self, content, **kwargs):
+        body = str((content or {}).get("body") or "").strip()
+        if not body:
+            await self.send_json(
+                {
+                    "type": "error",
+                    "code": "empty_message",
+                    "message": "Message cannot be empty.",
+                }
+            )
+            return
+        if len(body) > 1000:
+            await self.send_json(
+                {
+                    "type": "error",
+                    "code": "message_too_long",
+                    "message": "Messages are limited to 1000 characters.",
+                }
+            )
+            return
+
+        message = await self._save_message(
+            self.scope["user"].id, self.crewder_id, body
+        )
+        if message is None:
+            await self.send_json(
+                {
+                    "type": "error",
+                    "code": "not_crewder_member",
+                    "message": "Join this CREWDER first",
+                }
+            )
+            return
+
+        payload = await database_sync_to_async(crewder_message_payload)(message)
+        await self.channel_layer.group_send(
+            self.group_name, {"type": "crewder.message", "message": payload}
+        )
+
+    async def crewder_message(self, event):
+        await self.send_json({"type": "message", "message": event["message"]})
+
+    @database_sync_to_async
+    def _is_member(self, user_id, crewder_id):
+        return CrewderMember.objects.filter(
+            user_id=user_id, crewder_id=crewder_id
+        ).exists()
+
+    @database_sync_to_async
+    def _save_message(self, user_id, crewder_id, body):
+        if not CrewderMember.objects.filter(
+            user_id=user_id, crewder_id=crewder_id
+        ).exists():
+            return None
+        return CrewderMessage.objects.create(
+            crewder_id=crewder_id, author_id=user_id, body=body
+        )

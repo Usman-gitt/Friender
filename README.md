@@ -51,6 +51,14 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
   opened from a plan, liked once, and shows public like and distinct-view
   counts. A left-side nav on your own profile jumps to your details,
   achievements, and the people you have met.
+- **CREWDER** — create a 4–12 member crew with a name, optional description,
+  open or invite-only joining, and one of 12 badges (or no picture). Only the
+  owner can rename it, resize it, change visibility/badge, invite or kick
+  members. CREWDERs have their own real-time chat, excluded from achievements.
+- **Rankings** — a leaderboard of CREWDERs by rank points. Every member of a
+  host-confirmed completed event adds +250 points to their crew. After a
+  completed event, members are invited to create or join a CREWDER; “No thanks”
+  is remembered for that event.
 - **People you've met** — a profile section listing everyone you shared a
   host-confirmed event with, how many events you were both at, and a one-tap
   like for their profile.
@@ -92,13 +100,14 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 src/                        React app (Vite)
   components/               AppShell, PlanCard, LocationMap, Avatar, Logo, Toast, UI primitives, InviteFriends
   lib/                      types, JWT API client, app store, geo + geocode helpers
-  pages/                    Auth, Discover, CreatePlan, MyPlans, Messages, PlanDetail, Profile
+  pages/                    Auth, Discover, CreatePlan, MyPlans, Messages, Crewder, Rankings, PlanDetail, Profile
 backend/                    Django project
   friender/                 settings, ASGI, Celery, URL root
   apps/accounts/            custom user, registration, JWT login, profile, friendships
   apps/catalog/             activity categories
   apps/plans/               plans, join/leave, nearby feed, host check-in
   apps/chat/                plan group chat + private DMs over Channels + Redis
+  apps/crewder/             CREWDER groups, invites, chat, rank points
 db/                         reference SQL from the first prototype
 docs/API_CONTRACT.md        HTTP + WebSocket API contract
 public/logo.svg             replaceable brand mark (also the favicon)
@@ -249,6 +258,18 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `POST` | `/api/conversations/{id}/read/` | Clear a thread's unread badge |
 | `WS` | `/ws/dm/{id}/?token=<access>` | Real-time private thread |
 | `WS` | `/ws/inbox/?token=<access>` | Live unread badges for all threads |
+| `GET/POST` | `/api/crewders/` | Browse/filter CREWDERs / create one |
+| `GET/PATCH/DELETE` | `/api/crewders/{id}/` | CREWDER detail / owner-only edits |
+| `POST/DELETE` | `/api/crewders/{id}/join/` | Join / leave a CREWDER |
+| `POST` | `/api/crewders/{id}/invite/` | Owner invites a friend by user id |
+| `POST/DELETE` | `/api/crewders/{id}/invites/{invite_id}/` | Accept/decline / cancel an invite |
+| `DELETE` | `/api/crewders/{id}/members/{user_id}/` | Owner removes a member |
+| `GET/POST` | `/api/crewders/{id}/messages/` | CREWDER chat history / fallback send |
+| `WS` | `/ws/crewder/{id}/?token=<access>` | Real-time CREWDER chat |
+| `GET` | `/api/me/crewder-invites/` | Pending invitations |
+| `GET` | `/api/crewder-suggestions/` | Post-event CREWDER suggestions |
+| `POST` | `/api/crewder-suggestions/{plan_id}/dismiss/` | “No thanks”, remembered |
+| `GET` | `/api/rankings/crewders/` | CREWDER leaderboard by rank points |
 
 Failed sign-ins return specific, formal messages:
 
@@ -271,6 +292,11 @@ users (custom account + PostGIS point + discovery radius + uploaded avatar)
   ├─ direct_conversations (one 1:1 thread per pair)
   │    ├─ direct_messages (text or plan-invite embeds)
   │    └─ conversation_reads (per-person last-read timestamp → unread badges)
+  ├─ crewders (4–12 members, open/invite-only, one of 12 badges, owner)
+  │    ├─ crewder_members (role + rank points, +250 per completed event)
+  │    ├─ crewder_invites (owner-issued invitations)
+  │    ├─ crewder_messages (chat, excluded from achievements)
+  │    └─ crewder_prompt_dismissals ("no thanks" per completed event)
 plans (host, category, exact point, city/country, join policy, time, capacity, status)
   ├─ plan_members (host/member, pending/joined/declined state)
   └─ plan_messages (group chat)
@@ -306,6 +332,8 @@ sent.
   threads stay readable after unfriending, but sending is blocked until the
   friendship is restored. Only a plan's host or a joined member may send an
   invite, and only while the plan is open or full.
+- CREWDER messages are intentionally excluded from the messages achievement.
+  Rank points are only awarded when the host marks a plan as completed.
 - Map tiles and reverse geocoding use OpenStreetMap/Nominatim, so those screens
   need an internet connection. Address lookups are cached for about 10 m and
   throttled to roughly one request per second.
@@ -337,6 +365,9 @@ Replace that file with your own square artwork (for example,
 `viewBox="0 0 64 64"`) and it will scale cleanly everywhere. In the app the
 file is used as a mask, so it automatically takes the active theme's brand
 colour; keep the artwork as a solid silhouette for the best result.
+
+CREWDER badges are the twelve icons in `src/lib/crewder.ts`; when no badge is
+chosen, `public/no-crewder-pfp.svg` is shown as the neutral group picture.
 
 ## License
 

@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.plans",
     "apps.chat",
+    "apps.crewder",
 ]
 
 MIDDLEWARE = [
