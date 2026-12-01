@@ -18,11 +18,12 @@ def avatar_upload_path(instance, filename: str) -> str:
 
 
 def avatar_url(user) -> str | None:
-    """Return the same-origin media path, or null for the default silhouette.
+    """Return a cache-busted same-origin media path, or null for the default.
 
-    A relative URL works through the Vite dev proxy and avoids leaking the
-    API host (which differs from the browser origin).
+    The file name is stable per account, so a version query is essential:
+    otherwise the browser keeps showing the previous photo after an upload.
     """
     if not user.avatar:
         return None
-    return user.avatar.url
+    version = int(user.updated_at.timestamp()) if user.updated_at else 0
+    return f"{user.avatar.url}?v={version}"

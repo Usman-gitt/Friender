@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { User } from '../lib/types'
 import clsx from 'clsx'
 
@@ -25,6 +26,13 @@ export function Avatar({
   className?: string
   ring?: boolean
 }) {
+  const src = user.avatarUrl || DEFAULT_AVATAR
+  const [failed, setFailed] = useState(false)
+
+  // A new URL (including an updated cache-busting version) must retry even if
+  // an earlier image on this element failed to load.
+  useEffect(() => setFailed(false), [src])
+
   return (
     <span
       title={user.displayName}
@@ -36,14 +44,11 @@ export function Avatar({
       )}
     >
       <img
-        src={user.avatarUrl || DEFAULT_AVATAR}
+        src={failed ? DEFAULT_AVATAR : src}
         alt={user.displayName}
         draggable={false}
         className="h-full w-full object-cover"
-        onError={(event) => {
-          const image = event.currentTarget
-          if (!image.src.endsWith(DEFAULT_AVATAR)) image.src = DEFAULT_AVATAR
-        }}
+        onError={() => setFailed(true)}
       />
     </span>
   )
