@@ -41,17 +41,20 @@ html[data-theme='dark'] {
 
 /* Friender palette — deep olive, moss, warm cream and sand */
 html[data-theme='friender'] {
+  /* Navbar, cards and inputs share one surface colour. Darker than the page
+     background so it pops against the leaf motif; change here to adjust. */
+  --friender-surface: #d9d0bf;
   --color-brand: #3d4a35;
   --color-brand-hover: #526347;
   --color-app: #f5f2eb;
-  --color-card: #eae4d7;
+  --color-card: var(--friender-surface);
   --color-ink: #24231f;
   --color-muted: #69655c;
   /* Warm stone (#dcd4c4) is used for lines and badges; this shade keeps
      disabled text legible on sand. */
   --color-disabled: #8e887b;
   --color-line: #dcd4c4;
-  --color-input: #eae4d7;
+  --color-input: var(--friender-surface);
   --color-badge: #dcd4c4;
   --color-success: #526347;
   --color-danger: #a8503f;
