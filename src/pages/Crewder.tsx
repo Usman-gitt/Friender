@@ -33,10 +33,10 @@ import type {
 type Filter = 'all' | 'open' | 'invite' | 'mine' | 'invites'
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'All CREWDERs' },
   { id: 'open', label: 'Open' },
   { id: 'invite', label: 'Invite only' },
-  { id: 'mine', label: 'My CREWDERs' },
+  { id: 'mine', label: 'My CREWDER' },
   { id: 'invites', label: 'Invites' },
 ]
 
