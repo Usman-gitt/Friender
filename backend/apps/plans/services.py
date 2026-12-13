@@ -63,7 +63,9 @@ def annotate_for_viewer(queryset, viewer, origin: Point | None = None):
 
 def base_queryset(viewer, origin: Point | None = None):
     return annotate_for_viewer(
-        Plan.objects.select_related("host", "category").prefetch_related("members__user"),
+        Plan.objects.select_related("host", "category").prefetch_related(
+            "members__user", "photos"
+        ),
         viewer,
         origin,
     )

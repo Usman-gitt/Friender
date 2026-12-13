@@ -10,6 +10,7 @@ from apps.catalog.models import Category
 from friender.fields import ClippedCharField
 
 from .models import JoinPolicy, MemberStatus, Plan, PlanMember
+from .photos import photo_payload
 from .services import has_started, needs_outcome
 
 
@@ -53,6 +54,7 @@ class PlanCardSerializer(serializers.ModelSerializer):
     hasStarted = serializers.SerializerMethodField()
     host = UserSummarySerializer(read_only=True)
     membersPreview = serializers.SerializerMethodField()
+    photos = serializers.SerializerMethodField()
 
     class Meta:
         model = Plan
@@ -88,6 +90,7 @@ class PlanCardSerializer(serializers.ModelSerializer):
             "hasStarted",
             "host",
             "membersPreview",
+            "photos",
         )
         read_only_fields = fields
 
@@ -187,6 +190,10 @@ class PlanCardSerializer(serializers.ModelSerializer):
         ]
         rows.sort(key=lambda row: row.joined_at)
         return UserSummarySerializer([row.user for row in rows[:4]], many=True).data
+
+    def get_photos(self, obj: Plan):
+        """Host photos of the place; public so people see what they are joining."""
+        return [photo_payload(photo) for photo in obj.photos.all()]
 
 
 class PlanDetailSerializer(PlanCardSerializer):

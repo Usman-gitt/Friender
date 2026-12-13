@@ -20,6 +20,7 @@ import { Avatar } from '../components/Avatar'
 import { InviteFriends } from '../components/InviteFriends'
 import { PlanChat } from '../components/PlanChat'
 import { PlanLocationMap } from '../components/LocationMap'
+import { PlanPhotoGallery } from '../components/PlanPhotoGallery'
 import { Button, IconButton, Pill } from '../components/ui'
 import { EmptyState } from '../components/EmptyState'
 import { ApiError, api } from '../lib/api'
@@ -268,6 +269,13 @@ export function PlanDetail() {
           ))}
         </div>
       </section>
+
+      <PlanPhotoGallery
+        planId={plan.id}
+        photos={plan.photos}
+        canManage={plan.hosting}
+        onChanged={(photos) => setPlan((prev) => (prev ? { ...prev, photos } : prev))}
+      />
 
       <section className="card mt-4 overflow-hidden">
         <div className="flex items-center justify-between gap-3 p-5 pb-3">

@@ -3,7 +3,10 @@ import uuid
 from django.conf import settings
 from django.contrib.gis.db import models as gis_models
 from django.contrib.postgres.indexes import GistIndex
+from django.core.validators import validate_image_file_extension
 from django.db import models
+
+from .photos import plan_photo_upload_path
 
 
 class PlanStatus(models.TextChoices):
@@ -155,3 +158,26 @@ class PlanMember(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id} in {self.plan_id} ({self.status})"
+
+
+class PlanPhoto(models.Model):
+    """A photo of the event/place, uploaded by the host (max 5)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    plan = models.ForeignKey(Plan, on_delete=models.CASCADE, related_name="photos")
+    image = models.FileField(
+        upload_to=plan_photo_upload_path,
+        validators=[validate_image_file_extension],
+    )
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "plan_photos"
+        ordering = ["position", "created_at"]
+        indexes = [
+            models.Index(fields=["plan", "position"], name="plan_photos_plan_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"photo {self.position} of {self.plan_id}"

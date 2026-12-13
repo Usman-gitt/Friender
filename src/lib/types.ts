@@ -150,6 +150,13 @@ export type PlanStatus = 'open' | 'full' | 'cancelled' | 'completed'
 export type JoinPolicy = 'open' | 'approval'
 export type LocationLevel = 'exact' | 'approximate' | 'city'
 
+/** A photo of the event place, uploaded by the host (max 5). */
+export interface PlanPhoto {
+  id: string
+  url: string
+  position: number
+}
+
 /** Plan card returned by /api/plans/nearby/ and /api/me/plans/. */
 export interface Plan {
   id: string
@@ -190,6 +197,8 @@ export interface Plan {
   hasStarted: boolean
   host: UserSummary
   membersPreview: UserSummary[]
+  /** Photos the host added; empty when none were uploaded. */
+  photos: PlanPhoto[]
 }
 
 /** Plan detail returned by /api/plans/{id}/ and /api/plans/ (create). */

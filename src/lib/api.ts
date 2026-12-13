@@ -19,6 +19,7 @@ import type {
   PlanDetail,
   PlanMessage,
   PlanOutcome,
+  PlanPhoto,
   PeopleMetPerson,
   PublicUser,
   RegisterInput,
@@ -390,6 +391,25 @@ export const api = {
 
   createPlan(input: CreatePlanInput): Promise<PlanDetail> {
     return request<PlanDetail>('/plans/', { method: 'POST', body: input })
+  },
+
+  async uploadPlanPhoto(
+    planId: string,
+    file: File,
+  ): Promise<PlanPhoto> {
+    const form = new FormData()
+    form.append('photo', file)
+    const data = await request<{ photo: PlanPhoto }>(`/plans/${planId}/photos/`, {
+      method: 'POST',
+      body: form,
+    })
+    return data.photo
+  },
+
+  deletePlanPhoto(planId: string, photoId: string): Promise<void> {
+    return request<void>(`/plans/${planId}/photos/${photoId}/`, {
+      method: 'DELETE',
+    })
   },
 
   joinPlan(id: string): Promise<JoinPlanResult> {

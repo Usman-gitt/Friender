@@ -7,6 +7,7 @@ from django.db.models import DateTimeField, ExpressionWrapper, F
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -14,7 +15,22 @@ from apps.accounts.models import User
 
 from friender.exceptions import Conflict
 
-from .models import JoinPolicy, MemberRole, MemberStatus, Plan, PlanMember, PlanStatus
+from .models import (
+    JoinPolicy,
+    MemberRole,
+    MemberStatus,
+    Plan,
+    PlanMember,
+    PlanPhoto,
+    PlanStatus,
+)
+from .photos import (
+    MAX_PLAN_PHOTOS,
+    MAX_PLAN_PHOTO_BYTES,
+    PLAN_PHOTO_EXTENSIONS,
+    PLAN_PHOTO_MIME_TYPES,
+    photo_payload,
+)
 from .serializers import (
     PlanCardSerializer,
     PlanCreateSerializer,
@@ -213,9 +229,68 @@ class PlanDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def _get_hosted_plan(request, pk) -> Plan:
+    try:
+        plan = Plan.objects.get(pk=pk)
+    except (Plan.DoesNotExist, ValueError, TypeError):
+        raise NotFound("Plan not found", code="plan_not_found")
+    if plan.host_id != request.user.id:
+        raise PermissionDenied(
+            "Only the host can manage this plan's photos", code="not_plan_host"
+        )
+    return plan
+
+
+class PlanPhotoView(APIView):
+    """POST /api/plans/<id>/photos/ — the host uploads a photo (max 5)."""
+
+    parser_classes = (MultiPartParser, FormParser)
+
+    def post(self, request, pk):
+        plan = _get_hosted_plan(request, pk)
+        if plan.photos.count() >= MAX_PLAN_PHOTOS:
+            raise Conflict(
+                f"A plan can have up to {MAX_PLAN_PHOTOS} photos.",
+                code="plan_photo_limit",
+            )
+
+        upload = request.FILES.get("photo")
+        if upload is None:
+            raise ValidationError({"photo": "Choose an image to upload."})
+
+        extension = f".{upload.name.rsplit('.', 1)[-1].lower()}" if "." in upload.name else ""
+        if extension not in PLAN_PHOTO_EXTENSIONS:
+            raise ValidationError({"photo": "Use a JPG, PNG or WebP image."})
+        if (upload.content_type or "").lower() not in PLAN_PHOTO_MIME_TYPES:
+            raise ValidationError({"photo": "That file is not an image."})
+        if upload.size > MAX_PLAN_PHOTO_BYTES:
+            raise ValidationError({"photo": "Photos must be 8 MB or smaller."})
+
+        photo = PlanPhoto.objects.create(
+            plan=plan,
+            image=upload,
+            position=plan.photos.count(),
+        )
+        return Response({"photo": photo_payload(photo)}, status=status.HTTP_201_CREATED)
+
+
+class PlanPhotoDetailView(APIView):
+    """DELETE /api/plans/<id>/photos/<photo_id>/ — the host removes a photo."""
+
+    def delete(self, request, pk, photo_id):
+        plan = _get_hosted_plan(request, pk)
+        try:
+            photo = plan.photos.get(pk=photo_id)
+        except (PlanPhoto.DoesNotExist, ValueError, TypeError):
+            raise NotFound("Photo not found", code="plan_photo_not_found")
+
+        photo.image.delete(save=False)
+        photo.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class PlanJoinView(APIView):
     """POST /api/plans/<id>/join/ and DELETE to leave or cancel a request."""
-
     def post(self, request, pk):
         with transaction.atomic():
             try:
