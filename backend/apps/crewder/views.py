@@ -1,9 +1,9 @@
-"""REST endpoints for CREWDER groups, chat, invites and rankings."""
+"""REST endpoints for CREWDER groups, chat and invites."""
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -23,15 +23,11 @@ from .models import (
     CrewderPromptDismissal,
     CrewderVisibility,
 )
-from .ranks import award_completed_event
 from .rules import (
     INVITE_TTL,
     active_invites,
     assert_can_create,
-    assert_can_join,
-    clear_pending_invites,
     completed_event_count,
-    membership_for,
     touch,
 )
 from .services import (
@@ -110,7 +106,7 @@ class CrewderListView(APIView):
             raise ValidationError({"scope": "Use 'mine', 'invites' or 'all'."})
 
         results = [crewder_payload(row, request.user) for row in rows]
-        results.sort(key=lambda row: (-row["rankPoints"], row["name"].lower()))
+        results.sort(key=lambda row: row["name"].lower())
         return Response({"crewders": results})
 
     def post(self, request):
@@ -154,7 +150,6 @@ class CrewderListView(APIView):
                 crewder=crewder, user=request.user, is_owner=True
             )
             touch(request.user)
-            clear_pending_invites(request.user)
 
         return Response(
             crewder_detail_payload(crewder, request.user), status=201
@@ -226,7 +221,10 @@ class CrewderJoinView(APIView):
 
     def post(self, request, crewder_id):
         crewder = _get_crewder(crewder_id)
-        assert_can_join(request.user)
+        if CrewderMember.objects.filter(crewder=crewder, user=request.user).exists():
+            raise Conflict(
+                "You are already in this CREWDER", code="already_member"
+            )
         invited = crewder.invites.filter(
             invitee=request.user, status="pending"
         ).exists()
@@ -242,8 +240,6 @@ class CrewderJoinView(APIView):
             crewder.invites.filter(invitee=request.user, status="pending").update(
                 status="accepted"
             )
-            touch(request.user)
-            clear_pending_invites(request.user)
         return Response(crewder_detail_payload(crewder, request.user), status=201)
 
     def delete(self, request, crewder_id):
@@ -258,7 +254,6 @@ class CrewderJoinView(APIView):
                 "The owner cannot leave their own CREWDER", code="owner_cannot_leave"
             )
         membership.delete()
-        touch(request.user)
         return Response(status=204)
 
 
@@ -275,14 +270,10 @@ class CrewderInviteView(APIView):
             invitee = User.objects.get(pk=request.data.get("userId"), is_active=True)
         except (User.DoesNotExist, DjangoValidationError, ValueError, TypeError):
             raise NotFound("Member not found", code="user_not_found")
-        existing = membership_for(invitee)
-        if existing:
-            raise ValidationError(
-                "You already own a CREWDER!" if existing.is_owner
-                else "You are already a member of a CREWDER"
-            )
-        if invitee.id == request.user.id:
+        if CrewderMember.objects.filter(crewder=crewder, user=invitee).exists():
             raise ValidationError({"userId": "That member is already in the CREWDER."})
+        if invitee.id == request.user.id:
+            raise ValidationError({"userId": "You cannot invite yourself."})
 
         invite, created = CrewderInvite.objects.update_or_create(
             crewder=crewder,
@@ -325,13 +316,12 @@ class CrewderInviteDecisionView(APIView):
 
         if crewder.is_full():
             raise Conflict("This CREWDER is full", code="crewder_full")
-        assert_can_join(request.user)
+        if CrewderMember.objects.filter(crewder=crewder, user=request.user).exists():
+            raise Conflict("You are already in this CREWDER", code="already_member")
         with transaction.atomic():
             invite.status = "accepted"
             invite.save(update_fields=["status"])
             CrewderMember.objects.create(crewder=crewder, user=request.user)
-            touch(request.user)
-            clear_pending_invites(request.user)
         return Response(crewder_detail_payload(crewder, request.user))
 
     def delete(self, request, crewder_id, invite_id):
@@ -422,14 +412,9 @@ class CrewderSuggestionView(APIView):
         )
         next_count = (last.completed_count + 5) if last else 5
 
-        # Members already in a CREWDER do not need the prompt. Everyone else
-        # sees it on every fifth completed event; "no thanks" pushes the next
-        # prompt five completed events away.
-        if (
-            count < next_count
-            or count % 5 != 0
-            or CrewderMember.objects.filter(user=request.user).exists()
-        ):
+        # Every fifth completed event the member is offered a CREWDER prompt;
+        # "no thanks" pushes the next prompt five completed events away.
+        if count < next_count or count % 5 != 0:
             return Response({"suggestions": [], "completionCount": count})
 
         dismissed = set(
@@ -492,29 +477,3 @@ class CrewderNotificationView(APIView):
             }
         )
 
-
-class CrewderRankingView(APIView):
-    """GET /api/rankings/crewders/ — top CREWDERs by total rank points."""
-
-    def get(self, request):
-        rows = (
-            Crewder.objects.annotate(
-                total_points=Sum("members__rank_points"),
-                member_total=Count("members", distinct=True),
-            )
-            .filter(member_total__gt=0)
-            .order_by("-total_points", "name")
-            .select_related("owner")[:50]
-        )
-        return Response(
-            {
-                "rankings": [
-                    {
-                        **crewder_payload(row, request.user),
-                        "rankPoints": row.total_points or 0,
-                        "position": index,
-                    }
-                    for index, row in enumerate(rows, start=1)
-                ]
-            }
-        )

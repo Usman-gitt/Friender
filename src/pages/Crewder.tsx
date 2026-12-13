@@ -30,14 +30,12 @@ import type {
   CrewderVisibility,
 } from '../lib/types'
 
-type Filter = 'all' | 'open' | 'invite' | 'mine' | 'invites'
+type Tab = 'discover' | 'mine' | 'invites'
 
-const FILTERS: Array<{ id: Filter; label: string }> = [
-  { id: 'all', label: 'All CREWDERs' },
-  { id: 'open', label: 'Open' },
-  { id: 'invite', label: 'Invite only' },
-  { id: 'mine', label: 'My CREWDER' },
-  { id: 'invites', label: 'Invites' },
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'discover', label: 'Discover' },
+  { id: 'mine', label: 'My crews' },
+  { id: 'invites', label: 'Invitations' },
 ]
 
 function CrewderForm({
@@ -251,9 +249,6 @@ function CrewderCard({
           <span className="text-[10px] font-semibold text-muted">
             {crewder.memberCount}/{crewder.maxMembers} members
           </span>
-          <span className="text-[10px] font-bold text-brand">
-            {crewder.rankPoints.toLocaleString()} pts
-          </span>
         </div>
       </div>
       {crewder.canJoin ? (
@@ -274,9 +269,10 @@ export function Crewder() {
   const navigate = useNavigate()
   const { me, notify, syncCrewderUnread, crewderUnreadTotal } = useApp()
 
-  const [filter, setFilter] = useState<Filter>('all')
+  const [tab, setTab] = useState<Tab>('discover')
   const [search, setSearch] = useState('')
-  const [crewders, setCrewders] = useState<Crewder[]>([])
+  const [myCrews, setMyCrews] = useState<Crewder[]>([])
+  const [openCrews, setOpenCrews] = useState<Crewder[]>([])
   const [invites, setInvites] = useState<CrewderInvite[]>([])
   const [detail, setDetail] = useState<CrewderDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -288,6 +284,7 @@ export function Crewder() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteText, setDeleteText] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [membersOpen, setMembersOpen] = useState(false)
   const [friends, setFriends] = useState<Array<{ id: string; displayName: string; handle: string; avatarEmoji: string; avatarColor: string; avatarUrl: string | null }>>([])
   const [version, setVersion] = useState(0)
 
@@ -296,16 +293,15 @@ export function Crewder() {
   useEffect(() => {
     let alive = true
     setLoading(true)
-    const params =
-      filter === 'mine'
-        ? { scope: 'mine' as const }
-        : filter === 'invites'
-          ? { scope: 'invites' as const }
-          : { visibility: filter === 'all' ? ('all' as const) : filter }
-    Promise.all([api.crewders(params), api.crewderInvites()])
-      .then(([rows, pending]) => {
+    Promise.all([
+      api.crewders({ scope: 'mine' }),
+      api.crewders({ visibility: 'open' }),
+      api.crewderInvites(),
+    ])
+      .then(([mine, open, pending]) => {
         if (!alive) return
-        setCrewders(rows)
+        setMyCrews(mine)
+        setOpenCrews(open)
         setInvites(pending)
         setLoading(false)
         void syncCrewderUnread()
@@ -318,13 +314,15 @@ export function Crewder() {
     return () => {
       alive = false
     }
-  }, [filter, version, notify, syncCrewderUnread])
+  }, [version, notify, syncCrewderUnread])
 
   useEffect(() => {
+    setMembersOpen(false)
     if (!crewderId) {
       setDetail(null)
       return
     }
+    window.scrollTo({ top: 0 })
     let alive = true
     setDetailLoading(true)
     api
@@ -352,12 +350,17 @@ export function Crewder() {
     return () => { alive = false }
   }, [detail?.canManage, detail?.id])
 
+  const invitedIds = new Set(invites.map((invite) => invite.crewderId))
   const query = search.trim().toLowerCase()
-  const visible = crewders.filter((crewder) =>
-    query
-      ? crewder.name.toLowerCase().includes(query) ||
-        crewder.description.toLowerCase().includes(query)
-      : true,
+  const discover = openCrews.filter(
+    (crewder) =>
+      !crewder.isMember && !crewder.isFull && !invitedIds.has(crewder.id),
+  )
+  const visible = discover.filter(
+    (crewder) =>
+      !query ||
+      crewder.name.toLowerCase().includes(query) ||
+      crewder.description.toLowerCase().includes(query),
   )
 
   async function save(input: {
@@ -377,6 +380,7 @@ export function Crewder() {
         const created = await api.createCrewder(input)
         notify('CREWDER created — welcome to your new crew 🎉')
         setFormOpen(false)
+        setTab('mine')
         navigate(`/crewder/${created.id}`)
       }
       setFormOpen(false)
@@ -395,21 +399,41 @@ export function Crewder() {
       await action()
       notify(success)
       refresh()
+      return true
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Could not update the CREWDER', 'error')
+      return false
     } finally {
       setActionBusy(false)
     }
   }
 
+  async function acceptInvite(invite: CrewderInvite) {
+    const ok = await runAction(
+      () => api.decideCrewderInvite(invite.crewderId, invite.id, 'accept'),
+      'You joined the CREWDER',
+    )
+    if (ok) setTab('mine')
+  }
+
+  async function joinCrew(crewder: Crewder) {
+    const ok = await runAction(
+      () => api.joinCrewder(crewder.id),
+      'Welcome to the CREWDER 🎉',
+    )
+    if (ok) setTab('mine')
+  }
+
   return (
     <div className="mx-auto max-w-5xl">
+      {crewderId ? null : (
+        <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[26px] font-extrabold tracking-tight text-ink">CREWDER</h1>
           <p className="mt-1 max-w-xl text-[12.5px] leading-relaxed text-muted">
-            Small crews for the people you meet at plans. Complete events together
-            to earn 250 rank points for your crew.
+            Small crews for the people you meet at plans. Join as many crews as
+            you like, chat, and plan together.
           </p>
         </div>
         <Button onClick={() => { setEditing(null); setFormOpen(true) }}>
@@ -420,7 +444,7 @@ export function Crewder() {
       {crewderUnreadTotal > 0 ? (
         <button
           type="button"
-          onClick={() => setFilter('invites')}
+          onClick={() => setTab('invites')}
           className="press mt-3 flex w-full items-center justify-between gap-3 rounded-xl border border-brand/25 bg-brand/10 px-4 py-2.5 text-left text-[11.5px] font-semibold text-brand"
         >
           <span>
@@ -431,17 +455,17 @@ export function Crewder() {
       ) : null}
 
       <div className="mt-5 flex flex-wrap gap-1.5">
-        {FILTERS.map((entry) => (
+        {TABS.map((entry) => (
           <button
             key={entry.id}
             type="button"
             onClick={() => {
-              setFilter(entry.id)
-              if (entry.id !== 'mine' && entry.id !== 'invites') navigate('/crewder')
+              setTab(entry.id)
+              navigate('/crewder')
             }}
             className={clsx(
               'press rounded-xl border px-3 py-1.5 text-[11.5px] font-bold',
-              filter === entry.id
+              tab === entry.id
                 ? 'border-brand bg-brand text-white'
                 : 'border-line bg-card text-muted hover:border-disabled hover:text-ink',
             )}
@@ -452,29 +476,41 @@ export function Crewder() {
         ))}
       </div>
 
-      <div className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-card px-3">
-        <Search className="h-3.5 w-3.5 shrink-0 text-disabled" />
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search CREWDERs"
-          aria-label="Search CREWDERs"
-          className="h-10 w-full bg-transparent text-[12px] text-ink outline-none placeholder:text-disabled"
-        />
-      </div>
+      {tab === 'discover' ? (
+        <div className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-card px-3">
+          <Search className="h-3.5 w-3.5 shrink-0 text-disabled" />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search open crews"
+            aria-label="Search open crews"
+            className="h-10 w-full bg-transparent text-[12px] text-ink outline-none placeholder:text-disabled"
+          />
+        </div>
+      ) : null}
 
-      {filter === 'invites' ? (
+      {tab === 'invites' ? (
         <ul className="mt-4 space-y-2">
           {invites.length === 0 ? (
-            <li className="card p-5 text-center text-[12px] text-muted">
-              No invitations waiting for you right now.
+            <li className="card p-6 text-center">
+              <p className="text-2xl">✉️</p>
+              <p className="mt-2 text-[13px] font-bold text-ink">No invitations</p>
+              <p className="mt-1 text-[11.5px] text-muted">
+                When someone invites you to their crew, it shows up here.
+              </p>
             </li>
           ) : (
             invites.map((invite) => (
-              <li key={invite.id} className="card flex items-center gap-3 p-4">
+              <li key={invite.id} className="card flex flex-wrap items-center gap-3 p-4">
                 <CrewderAvatar badge={invite.badge} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[12.5px] font-bold text-ink">{invite.crewderName}</p>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/crewder/${invite.crewderId}`)}
+                    className="press block max-w-full truncate text-left text-[12.5px] font-bold text-ink hover:text-brand"
+                  >
+                    {invite.crewderName}
+                  </button>
                   <p className="text-[10.5px] text-muted">
                     Invited by {invite.inviter.displayName} · {invite.memberCount} members
                   </p>
@@ -484,35 +520,75 @@ export function Crewder() {
                     </p>
                   ) : null}
                 </div>
-                <Button
-                  size="sm"
-                  disabled={actionBusy}
-                  onClick={() =>
-                    void runAction(
-                      () => api.decideCrewderInvite(invite.crewderId, invite.id, 'accept'),
-                      'You joined the CREWDER',
-                    )
-                  }
-                >
-                  Accept
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={actionBusy}
-                  onClick={() =>
-                    void runAction(
-                      () => api.decideCrewderInvite(invite.crewderId, invite.id, 'decline'),
-                      'Invitation declined',
-                    )
-                  }
-                >
-                  Decline
-                </Button>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    size="sm"
+                    disabled={actionBusy}
+                    onClick={() => void acceptInvite(invite)}
+                  >
+                    Accept
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={actionBusy}
+                    onClick={() =>
+                      void runAction(
+                        () => api.decideCrewderInvite(invite.crewderId, invite.id, 'decline'),
+                        'Invitation declined',
+                      )
+                    }
+                  >
+                    Decline
+                  </Button>
+                </div>
               </li>
             ))
           )}
         </ul>
+      ) : tab === 'mine' ? (
+        myCrews.length > 0 ? (
+          <div className="mt-4">
+            <ul className="space-y-2">
+              {myCrews.map((crew) => (
+                <CrewderCard
+                  key={crew.id}
+                  crewder={crew}
+                  busy={actionBusy}
+                  onOpen={() => navigate(`/crewder/${crew.id}`)}
+                  onJoin={() => undefined}
+                />
+              ))}
+            </ul>
+            <p className="mt-2 text-[10.5px] text-muted">
+              You are in {myCrews.length} {myCrews.length === 1 ? 'crew' : 'crews'}.
+              Open one to chat with the crew and manage its members.
+            </p>
+          </div>
+        ) : (
+          <div className="card mt-4 p-6 text-center">
+            <p className="text-2xl">🫂</p>
+            <p className="mt-2 text-[13px] font-bold text-ink">
+              You&rsquo;re not in a crew yet
+            </p>
+            <p className="mx-auto mt-1 max-w-sm text-[11.5px] leading-relaxed text-muted">
+              Join an open crew from Discover, or start your own and invite the
+              people you meet at plans.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Button size="sm" onClick={() => setTab('discover')}>
+                Browse crews
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => { setEditing(null); setFormOpen(true) }}
+              >
+                Create a crew
+              </Button>
+            </div>
+          </div>
+        )
       ) : (
         <ul className="mt-4 space-y-2">
           {loading ? (
@@ -522,10 +598,23 @@ export function Crewder() {
           ) : visible.length === 0 ? (
             <li className="card p-6 text-center">
               <p className="text-2xl">🫂</p>
-              <p className="mt-2 text-[13px] font-bold text-ink">No CREWDERs here yet</p>
-              <p className="mt-1 text-[11.5px] text-muted">
-                Create one from your completed plans, or browse another filter.
+              <p className="mt-2 text-[13px] font-bold text-ink">
+                {query ? 'No crews match your search' : 'No open crews to join'}
               </p>
+              <p className="mx-auto mt-1 max-w-sm text-[11.5px] leading-relaxed text-muted">
+                {query
+                  ? 'Try a different name or description.'
+                  : 'Full and invite-only crews are not listed here. Start your own if you have someone to invite.'}
+              </p>
+              {!query ? (
+                <Button
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => { setEditing(null); setFormOpen(true) }}
+                >
+                  Create a crew
+                </Button>
+              ) : null}
             </li>
           ) : (
             visible.map((crewder) => (
@@ -534,42 +623,53 @@ export function Crewder() {
                 crewder={crewder}
                 busy={actionBusy}
                 onOpen={() => navigate(`/crewder/${crewder.id}`)}
-                onJoin={() =>
-                  void runAction(
-                    () => api.joinCrewder(crewder.id),
-                    'Welcome to the CREWDER 🎉',
-                  )
-                }
+                onJoin={() => void joinCrew(crewder)}
               />
             ))
           )}
         </ul>
       )}
+        </>
+      )}
 
       {crewderId ? (
-        <section className="mt-6 border-t border-line pt-5">
+        <section>
           <div className="flex items-center justify-between gap-2">
             <IconButton label="Back to CREWDERs" onClick={() => navigate('/crewder')}>
               <ArrowLeft className="h-4 w-4" />
             </IconButton>
-            {detail?.canManage ? (
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => { setEditing(detail); setFormOpen(true) }}
+            <div className="flex items-center gap-2">
+              {detail ? (
+                <button
+                  type="button"
+                  onClick={() => setMembersOpen(true)}
+                  aria-label="View and manage members"
+                  title="Members"
+                  className="press inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 text-[11px] font-bold text-muted hover:border-disabled hover:text-ink"
                 >
-                  <Pencil className="h-3.5 w-3.5" /> Edit
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={() => { setDeleteText(''); setDeleteOpen(true) }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> Delete
-                </Button>
-              </div>
-            ) : null}
+                  <Users className="h-3.5 w-3.5" />
+                  {detail.memberCount}
+                </button>
+              ) : null}
+              {detail?.canManage ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => { setEditing(detail); setFormOpen(true) }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => { setDeleteText(''); setDeleteOpen(true) }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                  </Button>
+                </>
+              ) : null}
+            </div>
           </div>
 
           {detailLoading ? (
@@ -592,14 +692,6 @@ export function Crewder() {
                     <span className="text-[11px] font-semibold text-muted">
                       {detail.memberCount}/{detail.maxMembers} members
                     </span>
-                    <span className="text-[11px] font-bold text-brand">
-                      {detail.rankPoints.toLocaleString()} rank points
-                    </span>
-                    {detail.isMember ? (
-                      <span className="text-[11px] font-semibold text-success">
-                        You · {detail.myRankPoints.toLocaleString()} pts
-                      </span>
-                    ) : null}
                   </div>
                 </div>
                 {detail.isMember && !detail.canManage ? (
@@ -608,7 +700,15 @@ export function Crewder() {
                     variant="secondary"
                     disabled={actionBusy}
                     onClick={() =>
-                      void runAction(() => api.leaveCrewder(detail.id), 'You left the CREWDER')
+                      void runAction(
+                        () => api.leaveCrewder(detail.id),
+                        'You left the CREWDER',
+                      ).then((ok) => {
+                        if (ok) {
+                          setTab('discover')
+                          navigate('/crewder')
+                        }
+                      })
                     }
                   >
                     Leave
@@ -629,86 +729,7 @@ export function Crewder() {
 
               {detail.isMember ? <CrewderChat key={detail.id} crewderId={detail.id} /> : null}
 
-              {detail.canManage ? (
-                <section className="card mt-4 p-5">
-                  <h3 className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
-                    <UserPlus className="h-3.5 w-3.5 text-brand" /> Invite friends
-                  </h3>
-                  {friends.length === 0 ? (
-                    <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-                      Add friends from a profile first, then invite them here.
-                    </p>
-                  ) : (
-                    <ul className="mt-3 flex flex-wrap gap-2">
-                      {friends
-                        .filter((friend) => !detail.members.some((member) => member.id === friend.id))
-                        .map((friend) => (
-                          <li
-                            key={friend.id}
-                            className="flex items-center gap-2 rounded-xl border border-line bg-input p-2"
-                          >
-                            <Avatar user={friend} size="xs" />
-                            <span className="max-w-[120px] truncate text-[11px] font-semibold text-ink">
-                              {friend.displayName}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={actionBusy || detail.members.length >= detail.maxMembers}
-                              onClick={() =>
-                                void runAction(
-                                  () => api.inviteToCrewder(detail.id, friend.id),
-                                  `Invitation sent to ${friend.displayName.split(' ')[0]}`,
-                                )
-                              }
-                              className="press rounded-lg border border-brand/30 bg-brand/10 px-2 py-1 text-[10px] font-bold text-brand disabled:opacity-40"
-                            >
-                              Invite
-                            </button>
-                          </li>
-                        ))}
-                    </ul>
-                  )}
-                </section>
-              ) : null}
 
-              <section className="card mt-4 p-5">
-                <h3 className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
-                  <Users className="h-3.5 w-3.5 text-brand" /> Members
-                </h3>
-                <ul className="mt-3 space-y-2">
-                  {detail.members.map((member) => (
-                    <li key={member.id} className="flex items-center gap-2.5">
-                      <Link to={`/user/${member.id}`} className="press"><Avatar user={member} size="sm" /></Link>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12px] font-semibold text-ink">
-                          {member.id === me?.id ? `${member.displayName} (you)` : member.displayName}
-                        </p>
-                        <p className="text-[10px] text-muted">
-                          @{member.handle} · {member.rankPoints.toLocaleString()} pts
-                        </p>
-                      </div>
-                      {member.isOwner ? (
-                        <Crown className="h-4 w-4 text-brand" />
-                      ) : detail.canManage ? (
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() =>
-                            void runAction(
-                              () => api.kickFromCrewder(detail.id, member.id),
-                              `${member.displayName.split(' ')[0]} was removed`,
-                            )
-                          }
-                          aria-label={`Remove ${member.displayName}`}
-                          className="press grid h-8 w-8 place-items-center rounded-lg border border-line bg-card text-muted hover:border-danger/30 hover:text-danger disabled:opacity-40"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
             </>
           ) : (
             <p className="card mt-3 p-6 text-center text-[12px] text-muted">
@@ -716,6 +737,144 @@ export function Crewder() {
             </p>
           )}
         </section>
+      ) : null}
+
+      {membersOpen && detail ? (
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="crewder-members-title"
+            className="card w-full max-w-md p-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand">
+                  CREWDER
+                </p>
+                <h2
+                  id="crewder-members-title"
+                  className="mt-1 text-[18px] font-extrabold tracking-tight text-ink"
+                >
+                  Members
+                </h2>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  {detail.memberCount}/{detail.maxMembers} in {detail.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMembersOpen(false)}
+                aria-label="Close members"
+                className="press grid h-8 w-8 place-items-center rounded-full border border-line bg-input text-muted hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <ul className="mt-4 space-y-2">
+              {detail.members.map((member) => (
+                <li
+                  key={member.id}
+                  className="flex items-center gap-2.5 rounded-xl border border-line bg-input p-2.5"
+                >
+                  <Link
+                    to={`/user/${member.id}`}
+                    onClick={() => setMembersOpen(false)}
+                    className="press"
+                  >
+                    <Avatar user={member} size="sm" />
+                  </Link>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12px] font-semibold text-ink">
+                      {member.id === me?.id
+                        ? `${member.displayName} (you)`
+                        : member.displayName}
+                    </p>
+                    <p className="truncate text-[10px] text-muted">@{member.handle}</p>
+                  </div>
+                  {member.isOwner ? (
+                    <Crown className="h-4 w-4 text-brand" />
+                  ) : detail.canManage ? (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() =>
+                        void runAction(
+                          () => api.kickFromCrewder(detail.id, member.id),
+                          `${member.displayName.split(' ')[0]} was removed`,
+                        )
+                      }
+                      aria-label={`Remove ${member.displayName}`}
+                      className="press grid h-8 w-8 place-items-center rounded-lg border border-line bg-card text-muted hover:border-danger/30 hover:text-danger disabled:opacity-40"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+
+            {detail.canManage ? (
+              <div className="mt-5 border-t border-line pt-4">
+                <h3 className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
+                  <UserPlus className="h-3.5 w-3.5 text-brand" /> Add a member
+                </h3>
+                {detail.members.length >= detail.maxMembers ? (
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+                    This crew is full ({detail.maxMembers} members).
+                  </p>
+                ) : friends.length === 0 ? (
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+                    Add friends from a profile first, then invite them here.
+                  </p>
+                ) : friends.filter(
+                    (friend) =>
+                      !detail.members.some((member) => member.id === friend.id),
+                  ).length === 0 ? (
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+                    All your friends are already in this crew.
+                  </p>
+                ) : (
+                  <ul className="mt-3 flex flex-wrap gap-2">
+                    {friends
+                      .filter(
+                        (friend) =>
+                          !detail.members.some((member) => member.id === friend.id),
+                      )
+                      .map((friend) => (
+                        <li
+                          key={friend.id}
+                          className="flex items-center gap-2 rounded-xl border border-line bg-input p-2"
+                        >
+                          <Avatar user={friend} size="xs" />
+                          <span className="max-w-[110px] truncate text-[11px] font-semibold text-ink">
+                            {friend.displayName}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() =>
+                              void runAction(
+                                () => api.inviteToCrewder(detail.id, friend.id),
+                                `Invitation sent to ${friend.displayName.split(' ')[0]}`,
+                              )
+                            }
+                            className="press rounded-lg border border-brand/30 bg-brand/10 px-2 py-1 text-[10px] font-bold text-brand disabled:opacity-40"
+                          >
+                            Invite
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+                <p className="mt-2 text-[10px] leading-relaxed text-disabled">
+                  Invited friends join once they accept the invitation.
+                </p>
+              </div>
+            ) : null}
+          </div>
+        </div>
       ) : null}
 
       {deleteOpen && detail ? (
@@ -767,6 +926,7 @@ export function Crewder() {
                       setDeleteOpen(false)
                       setDeleteText('')
                       notify('CREWDER deleted')
+                      setTab('discover')
                       navigate('/crewder')
                     })
                     .catch((error: unknown) => {

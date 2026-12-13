@@ -5,7 +5,6 @@ import {
   LogOut,
   MessageSquare,
   Plus,
-  Trophy,
   User,
   UsersRound,
 } from 'lucide-react'
@@ -23,7 +22,6 @@ const tabs = [
   { to: '/plans', label: 'Your plans', icon: CalendarCheck, end: false },
   { to: '/messages', label: 'Messages', icon: MessageSquare, end: false },
   { to: '/crewder', label: 'CREWDER', icon: UsersRound, end: false },
-  { to: '/rankings', label: 'Rankings', icon: Trophy, end: false },
   { to: '/profile', label: 'Profile', icon: User, end: false },
 ]
 

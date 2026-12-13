@@ -10,7 +10,6 @@ from .views import (
     CrewderListView,
     CrewderMessagesView,
     CrewderNotificationView,
-    CrewderRankingView,
     CrewderSuggestionDismissView,
     CrewderSuggestionView,
 )
@@ -62,10 +61,5 @@ urlpatterns = [
         "crewder-suggestions/<uuid:plan_id>/dismiss/",
         CrewderSuggestionDismissView.as_view(),
         name="crewder-suggestion-dismiss",
-    ),
-    path(
-        "rankings/crewders/",
-        CrewderRankingView.as_view(),
-        name="crewder-rankings",
     ),
 ]

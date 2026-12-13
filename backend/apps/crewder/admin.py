@@ -19,7 +19,7 @@ class CrewderAdmin(admin.ModelAdmin):
 
 @admin.register(CrewderMember)
 class CrewderMemberAdmin(admin.ModelAdmin):
-    list_display = ("crewder", "user", "is_owner", "rank_points", "joined_at")
+    list_display = ("crewder", "user", "is_owner", "joined_at")
     search_fields = ("crewder__name", "user__handle")
 
 

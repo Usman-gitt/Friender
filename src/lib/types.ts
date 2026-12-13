@@ -344,18 +344,15 @@ export interface Crewder {
   owner: UserSummary
   createdAt: string
   memberCount: number
-  rankPoints: number
   isFull: boolean
   isMember: boolean
   canManage: boolean
   canJoin: boolean
   hasInvite: boolean
-  myRankPoints: number
 }
 
 export interface CrewderMember extends UserSummary {
   isOwner: boolean
-  rankPoints: number
   joinedAt: string
 }
 
@@ -395,10 +392,6 @@ export interface CrewderSuggestion {
   city: string
   startsAt: string
   categoryId: CategoryId
-}
-
-export interface CrewderRanking extends Crewder {
-  position: number
 }
 
 export interface CrewderNotifications {

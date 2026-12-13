@@ -921,29 +921,29 @@ badge and never carries history. Frames:
 The client increments unread only when `message.authorId` is not the signed-in
 user, then clears it when the thread is opened and read.
 
-## CREWDER and rankings
+## CREWDER
 
-A CREWDER is a group of **4–12 members** with one owner. Each member may belong
-to only **one** CREWDER. Its visibility is `open` or `invite`, it has an optional
+A CREWDER is a group of **4–12 members** with one owner. A member may belong to
+**several** CREWDERs at the same time and may own more than one. Its visibility
+is `open` or `invite`, it has an optional
 description (up to 160 characters) and an optional badge (`leaf`, `flame`,
 `star`, `moon`, `bolt`, `wave`, `peak`, `coffee`, `compass`, `spark`, `shield`,
 `crown`). Only the owner can rename it, resize it (never below the current
 member count), change visibility or badge, invite members, kick members or
-delete it. Creating, joining and leaving are spaced by a **1-hour cool-down**:
-leaving is immediate, but joining (or creating) again within an hour returns
-`409 crewder_cooldown`.
+delete it. **Creating** a CREWDER is spaced by a **1-hour cool-down**:
+creating again within an hour returns `409 crewder_cooldown`. Joining and
+leaving are immediate and never rate-limited.
 
-Creating or joining while already in a CREWDER returns `400` with the exact
-message `You already own a CREWDER!` (owner) or `You are already a member of a
-CREWDER` (member). The UI requires the owner to type the CREWDER name exactly,
-case sensitively, before deletion is allowed.
+Joining a crew you are already in returns `409 already_member`. Inviting a
+member who is already in that same crew returns `400` on `userId`. The UI
+requires the owner to type the CREWDER name exactly, case sensitively, before
+deletion is allowed.
 
 ### GET `/api/crewders/?visibility=all|open|invite&scope=all|mine|invites`
 
-Returns `{ "crewders": [...] }` sorted by rank points then name. Each row has
+Returns `{ "crewders": [...] }` sorted by name. Each row has
 `id`, `name`, `description`, `maxMembers`, `visibility`, `badge`, `owner`,
-`memberCount`, `rankPoints`, `isFull`, `isMember`, `canManage`, `canJoin`,
-`hasInvite` and `myRankPoints`.
+`memberCount`, `isFull`, `isMember`, `canManage`, `canJoin` and `hasInvite`.
 
 ### POST `/api/crewders/`
 
@@ -969,30 +969,29 @@ member count is `409 crewder_size_too_small`.
 ### POST/DELETE `/api/crewders/{id}/join/`
 
 Joins an `open` CREWDER, or one you were invited to. `DELETE` leaves immediately
-(owner cannot leave), but the next create/join is blocked for one hour.
+(owner cannot leave). Neither action is rate-limited.
 
 | Status | Code | When |
 | --- | --- | --- |
-| `409` | `crewder_cooldown` | Create/join within the last hour |
+| `409` | `already_member` | You are already in this CREWDER |
 | `409` | `crewder_full` | The CREWDER is full |
 | `403` | `crewder_invite_only` | Not invited to an invite-only CREWDER |
-| `400` | — | Already in a CREWDER, with the exact membership message above |
 
 ### POST `/api/crewders/{id}/invite/`
 
 Owner-only. Body `{ "userId": "…" }`. Returns the pending invite. Invitations
-expire after **7 days** (`expiresAt`), and joining or creating any CREWDER
-removes all of that member's pending invitations.
+expire after **7 days** (`expiresAt`).
 
 | Status | Code | When |
 | --- | --- | --- |
-| `400` | — | Target already owns or belongs to a CREWDER |
+| `400` | — | Target is already a member of this CREWDER |
 | `409` | `crewder_full` | The CREWDER is full |
 
 ### POST/DELETE `/api/crewders/{id}/invites/{invite_id}/`
 
 The invitee posts `{ "action": "accept" }` or `"decline"`. Accepting adds them
-as a member. Either the invitee or the CREWDER owner can cancel with `DELETE`.
+as a member (`409 already_member` if they already are one). Either the invitee or
+the CREWDER owner can cancel with `DELETE`.
 
 ### DELETE `/api/crewders/{id}/members/{user_id}/`
 
@@ -1043,9 +1042,8 @@ Reading a CREWDER's chat history clears its unread message count.
 ### GET `/api/crewder-suggestions/`
 
 On every **fifth** completed event a participant is offered up to three recent
-completed events to form or join a CREWDER for. Members already in a CREWDER get
-no suggestions. The response also includes `completionCount`. “No thanks” sets
-the next prompt to five completions later.
+completed events to form or join a CREWDER for. The response also includes
+`completionCount`. “No thanks” sets the next prompt to five completions later.
 
 ```json
 {
@@ -1061,22 +1059,6 @@ the next prompt to five completions later.
 “No thanks”. The dismissal stores the member's completed-event count at that
 moment, so no CREWDER prompt appears for the next four completions and the next
 one appears on the fifth.
-
-### GET `/api/rankings/crewders/`
-
-Top 50 CREWDERs by total rank points:
-
-```json
-{
-  "rankings": [
-    { "position": 1, "id": "…", "name": "Sunday Walkers", "badge": "leaf", "memberCount": 6, "rankPoints": 750, "…crewder fields…" }
-  ]
-}
-```
-
-When an event is confirmed `completed`, every host and joined member who belongs
-to a CREWDER adds **+250** rank points to that CREWDER. Only host-confirmed
-completions count.
 
 Envelope notes:
 
@@ -1130,4 +1112,3 @@ Envelope notes:
 | `WS /ws/crewder/{id}/` | `apps.chat.consumers.CrewderChatConsumer` |
 | `GET /api/crewder-suggestions/` | `apps.crewder.views.CrewderSuggestionView` |
 | `POST /api/crewder-suggestions/{plan_id}/dismiss/` | `apps.crewder.views.CrewderSuggestionDismissView` |
-| `GET /api/rankings/crewders/` | `apps.crewder.views.CrewderRankingView` |

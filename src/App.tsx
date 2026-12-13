@@ -11,7 +11,6 @@ import { MyPlans } from './pages/MyPlans'
 import { Messages } from './pages/Messages'
 import { PlanDetail } from './pages/PlanDetail'
 import { Profile } from './pages/Profile'
-import { Rankings } from './pages/Rankings'
 import { UserProfile } from './pages/UserProfile'
 
 function Splash() {
@@ -51,7 +50,6 @@ export default function App() {
         <Route path="messages/:conversationId" element={<Messages />} />
         <Route path="crewder" element={<Crewder />} />
         <Route path="crewder/:crewderId" element={<Crewder />} />
-        <Route path="rankings" element={<Rankings />} />
         <Route path="profile" element={<Profile />} />
         <Route path="create" element={<CreatePlan />} />
         <Route path="plan/:id" element={<PlanDetail />} />

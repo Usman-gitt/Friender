@@ -53,20 +53,17 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
   counts. A left-side nav on your own profile jumps to your details,
   achievements, and the people you have met.
 - **CREWDER** — create a 4–12 member crew with a name, optional description,
-  open or invite-only joining, and one of 12 badges (or no picture). Each member
-  may be in only **one** CREWDER; owners cannot create or join another, and the
-  invite or kick members, and only owners can send CREWDER invites in DMs.
-  Invitations expire after **one week** and are removed as soon as the recipient
-  joins or creates a crew. Deletion requires typing the crew name exactly
-  (case sensitive). Creating, joining and leaving are spaced by a 1-hour
-  cooldown — leaving itself is immediate, but rejoining right after is blocked.
+  open or invite-only joining, and one of 12 badges (or no picture). You can
+  belong to **several** crews at once and own more than one; owners can invite
+  or kick members, and only owners can send CREWDER invites in DMs.
+  Invitations expire after **one week**. Deletion requires typing the crew name
+  exactly (case sensitive). Creating a crew is spaced by a 1-hour cooldown;
+  joining and leaving are instant.
   CREWDERs have their own real-time chat, excluded from achievements.
 - **CREWDER notifications** — the CREWDER nav item shows a badge for pending
   invitations and unread crew messages, delivered live over the inbox socket.
-- **Rankings** — a leaderboard of CREWDERs by rank points. Every member of a
-  host-confirmed completed event adds +250 points to their crew. Members are
-  asked about forming a CREWDER every fifth completed event; “No thanks” pushes
-  the next prompt five completed events away.
+- **CREWDER prompts** — members are asked about forming a CREWDER every fifth
+  completed event; “No thanks” pushes the next prompt five completed events away.
 - **People you've met** — a profile section listing everyone you shared a
   host-confirmed event with, how many events you were both at, and a one-tap
   like for their profile.
@@ -111,14 +108,14 @@ and a Django REST + WebSocket backend, backed by PostgreSQL/PostGIS and Redis.
 src/                        React app (Vite)
   components/               AppShell, PlanCard, LocationMap, Avatar, Logo, Toast, UI primitives, InviteFriends
   lib/                      types, JWT API client, app store, geo + geocode helpers
-  pages/                    Auth, Discover, CreatePlan, MyPlans, Messages, Crewder, Rankings, PlanDetail, Profile
+  pages/                    Auth, Discover, CreatePlan, MyPlans, Messages, Crewder, PlanDetail, Profile
 backend/                    Django project
   friender/                 settings, ASGI, Celery, URL root
   apps/accounts/            custom user, registration, JWT login, profile, friendships
   apps/catalog/             activity categories
   apps/plans/               plans, join/leave, nearby feed, host check-in
   apps/chat/                plan group chat + private DMs over Channels + Redis
-  apps/crewder/             CREWDER groups, invites, chat, rank points
+  apps/crewder/             CREWDER groups, invites, chat
 db/                         reference SQL from the first prototype
 docs/API_CONTRACT.md        HTTP + WebSocket API contract
 public/logo.svg             replaceable brand mark (also the favicon)
@@ -281,7 +278,6 @@ python manage.py runserver    # Daphne serves HTTP + WebSockets
 | `GET` | `/api/me/crewder-notifications/` | Invite + unread crew message counts |
 | `GET` | `/api/crewder-suggestions/` | Post-event CREWDER suggestions |
 | `POST` | `/api/crewder-suggestions/{plan_id}/dismiss/` | “No thanks”, remembered |
-| `GET` | `/api/rankings/crewders/` | CREWDER leaderboard by rank points |
 
 Failed sign-ins return specific, formal messages:
 
@@ -305,10 +301,10 @@ users (custom account + PostGIS point + discovery radius + uploaded avatar)
   │    ├─ direct_messages (text or plan-invite embeds)
   │    └─ conversation_reads (per-person last-read timestamp → unread badges)
   ├─ crewders (4–12 members, open/invite-only, one of 12 badges, owner)
-  │    ├─ crewder_members (role + rank points, +250 per completed event)
+  │    ├─ crewder_members (role inside the crew)
   │    ├─ crewder_invites (owner-issued invitations)
   │    ├─ crewder_messages (chat, excluded from achievements)
-  │    ├─ crewder_cooldowns (1-hour gap after create/join/leave)
+  │    ├─ crewder_cooldowns (1-hour gap between creations)
   │    └─ crewder_prompt_dismissals ("no thanks" + completed-event count)
 plans (host, category, exact point, city/country, join policy, time, capacity, status)
   ├─ plan_members (host/member, pending/joined/declined state)
@@ -346,7 +342,6 @@ sent.
   friendship is restored. Only a plan's host or a joined member may send an
   invite, and only while the plan is open or full.
 - CREWDER messages are intentionally excluded from the messages achievement.
-  Rank points are only awarded when the host marks a plan as completed.
 - Map tiles and reverse geocoding use OpenStreetMap/Nominatim, so those screens
   need an internet connection. Address lookups are cached for about 10 m and
   throttled to roughly one request per second.

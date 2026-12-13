@@ -8,7 +8,6 @@ import type {
   CrewderInvite,
   CrewderMessage,
   CrewderNotifications,
-  CrewderRanking,
   CrewderSuggestion,
   CrewderVisibility,
   DirectConversation,
@@ -589,10 +588,5 @@ export const api = {
     return request<void>(`/crewder-suggestions/${planId}/dismiss/`, {
       method: 'POST',
     })
-  },
-
-  async crewderRankings(): Promise<CrewderRanking[]> {
-    const data = await request<{ rankings: CrewderRanking[] }>('/rankings/crewders/')
-    return data.rankings
   },
 }

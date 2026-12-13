@@ -71,7 +71,7 @@ class Crewder(models.Model):
 
 
 class CrewderMember(models.Model):
-    """Membership, rank points and role inside one CREWDER."""
+    """Membership and role inside one CREWDER."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     crewder = models.ForeignKey(Crewder, on_delete=models.CASCADE, related_name="members")
@@ -81,7 +81,6 @@ class CrewderMember(models.Model):
         related_name="crewder_memberships",
     )
     is_owner = models.BooleanField(default=False)
-    rank_points = models.PositiveIntegerField(default=0)
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

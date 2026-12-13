@@ -1,5 +1,4 @@
 """Payload helpers shared by CREWDER REST views and Channels consumers."""
-from django.db.models import Sum
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.utils import timezone
@@ -25,10 +24,8 @@ def user_summary(user) -> dict:
 
 
 def crewder_stats(crewder: Crewder) -> dict:
-    aggregate = crewder.members.aggregate(total=Sum("rank_points"))
     return {
         "memberCount": crewder.members.count(),
-        "rankPoints": aggregate["total"] or 0,
     }
 
 
@@ -55,7 +52,6 @@ def crewder_payload(crewder: Crewder, viewer) -> dict:
             and (crewder.visibility == "open" or invite is not None)
         ),
         "hasInvite": invite is not None,
-        "myRankPoints": membership.rank_points if membership else 0,
     }
 
 
@@ -65,11 +61,10 @@ def crewder_detail_payload(crewder: Crewder, viewer) -> dict:
         {
             **user_summary(row.user),
             "isOwner": row.is_owner,
-            "rankPoints": row.rank_points,
             "joinedAt": row.joined_at.isoformat(),
         }
         for row in crewder.members.select_related("user").order_by(
-            "-is_owner", "-rank_points", "joined_at"
+            "-is_owner", "joined_at"
         )
     ]
     if crewder.owner_id == viewer.id:

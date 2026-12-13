@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Globe2, MapPin, RefreshCw } from 'lucide-react'
 import { EmptyState } from '../components/EmptyState'
-import { PlanCard } from '../components/PlanCard'
+import { PlanSwipeDeck } from '../components/PlanSwipeDeck'
 import { api } from '../lib/api'
 import { formatDistance } from '../lib/format'
 import { useApp } from '../lib/store'
@@ -186,10 +186,10 @@ export function Discover() {
         <div className="mb-3 flex items-baseline justify-between gap-4">
           <h2 className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
             {loading
-              ? 'Finding plans'
+              ? 'Shuffling plans'
               : plans.length > 0
-                ? `${plans.length} upcoming ${plans.length === 1 ? 'plan' : 'plans'}`
-                : 'Upcoming plans'}
+                ? `${plans.length} ${plans.length === 1 ? 'plan' : 'plans'} to swipe`
+                : 'Plans nearby'}
           </h2>
           <button
             type="button"
@@ -203,20 +203,23 @@ export function Discover() {
         </div>
 
         {loading ? (
-          <div className="grid gap-3 md:grid-cols-2">
-            {[0, 1, 2, 3].map((item) => (
-              <div key={item} className="card animate-pulse p-4">
-                <div className="flex items-start gap-3">
-                  <div className="h-12 w-12 shrink-0 rounded-2xl bg-input" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-2.5 w-2/5 rounded-full bg-input" />
-                    <div className="h-3.5 w-4/5 rounded-full bg-input" />
-                    <div className="h-2.5 w-3/5 rounded-full bg-input" />
-                  </div>
-                </div>
-                <div className="mt-4 h-1 rounded-full bg-input" />
-              </div>
-            ))}
+          <div className="card h-[420px] animate-pulse p-5">
+            <div className="flex items-center justify-between">
+              <div className="h-6 w-24 rounded-full bg-input" />
+              <div className="h-3 w-20 rounded-full bg-input" />
+            </div>
+            <div className="mt-6 h-7 w-4/5 rounded-lg bg-input" />
+            <div className="mt-3 h-3 w-full rounded-full bg-input" />
+            <div className="mt-2 h-3 w-3/4 rounded-full bg-input" />
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              {[0, 1, 2, 3].map((item) => (
+                <div key={item} className="h-3 w-full rounded-full bg-input" />
+              ))}
+            </div>
+            <div className="mt-auto flex items-center gap-3">
+              <div className="h-9 w-9 rounded-full bg-input" />
+              <div className="h-3 w-28 rounded-full bg-input" />
+            </div>
           </div>
         ) : plans.length === 0 ? (
           selectedCity ? (
@@ -240,26 +243,8 @@ export function Discover() {
             />
           )
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {plans.map((plan) => (
-              <PlanCard key={plan.id} plan={plan} />
-            ))}
-          </div>
+          <PlanSwipeDeck key={me.id} plans={plans} />
         )}
-      </section>
-
-      <section className="mt-8 grid gap-3 sm:grid-cols-3">
-        {[
-          { step: '01', title: 'Post a plan', body: 'An activity, a time, a meeting spot.' },
-          { step: '02', title: 'People see it', body: 'Nearby, or in the city they pick.' },
-          { step: '03', title: 'They join in one tap', body: 'Show up, say hi, and enjoy the plan together.' },
-        ].map((item) => (
-          <div key={item.step} className="card p-4">
-            <p className="text-[10px] font-bold tracking-[0.2em] text-disabled">{item.step}</p>
-            <p className="mt-2 text-[12.5px] font-bold text-ink">{item.title}</p>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-muted">{item.body}</p>
-          </div>
-        ))}
       </section>
     </div>
   )

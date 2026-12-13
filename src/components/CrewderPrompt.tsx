@@ -95,9 +95,8 @@ export function CrewderPrompt() {
         </div>
 
         <p className="mt-3 text-[11.5px] leading-relaxed text-muted">
-          You were at this event with other people. Start a CREWDER and invite them —
-          every completed event your crew attends adds 250 rank points. We ask every
-          five completed events.
+          You were at this event with other people. Start a CREWDER and invite them.
+          We ask every five completed events.
         </p>
 
         <div className="mt-4 space-y-2">
@@ -110,17 +109,6 @@ export function CrewderPrompt() {
             }}
           >
             Create or join a CREWDER
-          </Button>
-          <Button
-            full
-            variant="secondary"
-            disabled={busy}
-            onClick={() => {
-              void dismiss()
-              navigate('/rankings')
-            }}
-          >
-            See the rankings
           </Button>
           <button
             type="button"

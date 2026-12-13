@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.accounts.avatars import avatar_url
 from apps.accounts.friends import are_friends
-from apps.crewder.models import Crewder, CrewderInvite
+from apps.crewder.models import Crewder, CrewderInvite, CrewderMember
 from apps.crewder.services import crewder_snapshot, notify_user
 from apps.plans.models import MemberStatus, Plan, PlanMember, PlanStatus
 
@@ -192,12 +192,12 @@ def create_direct_message(
             raise DMError(
                 "not_crewder_owner", "Only the CREWDER owner can send crew invites."
             )
-        from apps.crewder.rules import INVITE_TTL, membership_for
+        from apps.crewder.rules import INVITE_TTL
 
-        if membership_for(other):
+        if CrewderMember.objects.filter(crewder=crewder, user=other).exists():
             raise DMError(
                 "already_in_crewder",
-                "That friend is already in a CREWDER.",
+                "That friend is already in this CREWDER.",
             )
         if crewder.members.count() >= crewder.max_members:
             raise DMError("crewder_full", "That CREWDER is full.")
