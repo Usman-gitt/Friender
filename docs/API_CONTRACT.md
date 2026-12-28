@@ -537,6 +537,13 @@ neighbourhood name, with the exact address blanked out:
       "avatarColor": "from-[#38a169] to-[#2f855a]"
     }
   ],
+  "photos": [
+    {
+      "id": "c0000000-0000-4000-8000-000000000001",
+      "url": "/media/plans/a0000000-0000-4000-8000-000000000001/2f1c9a7e4b6d4c8e9f0a1b2c3d4e5f60.jpg?v=1793088000",
+      "position": 0
+    }
+  ],
   "members": [
     {
       "id": "88888888-8888-4888-8888-888888888888",
@@ -566,6 +573,44 @@ Two host-check-in flags are computed, never stored:
   are always `false`.
 - `needsOutcome` — `hasStarted` and the host has not answered yet, or the
   24-hour "still on" snooze has expired. This is what triggers the prompt.
+
+### POST `/api/plans/{id}/photos/`
+
+Host-only. Upload a photo of the event or place as `multipart/form-data` with
+one file field named `photo`:
+
+| Field | Value |
+| --- | --- |
+| `photo` | JPG, PNG or WebP image, up to **8 MB** |
+
+Constraints:
+
+- A plan can hold at most **5 photos**; a sixth returns `409 plan_photo_limit`.
+- Only the plan's host may upload or remove photos; anyone else receives
+  `403 not_plan_host`.
+- Photos are **public** and appear on every plan card (`photos` array, ordered
+  by `position`), so people see what they are joining before they swipe. They
+  never change location privacy: the exact pin and address stay host-only.
+
+Returns `201`:
+
+```json
+{
+  "photo": {
+    "id": "c0000000-0000-4000-8000-000000000001",
+    "url": "/media/plans/a0000000-0000-4000-8000-000000000001/2f1c9a7e4b6d4c8e9f0a1b2c3d4e5f60.jpg?v=1793088000",
+    "position": 0
+  }
+}
+```
+
+`url` is a same-origin media path with a version query string so replacements
+show up immediately.
+
+### DELETE `/api/plans/{id}/photos/{photo_id}/`
+
+Host-only. Removes the photo row and deletes its stored file. Returns `204 No
+Content`; an unknown photo returns `404 plan_photo_not_found`.
 
 ### POST `/api/plans/{id}/outcome/`
 
@@ -1090,6 +1135,8 @@ Envelope notes:
 | `GET /api/plans/cities/` | `apps.plans.views.PlanCitiesView` |
 | `POST /api/plans/` | `apps.plans.views.PlanListCreateView` |
 | `GET/DELETE /api/plans/{id}/` | `apps.plans.views.PlanDetailView` |
+| `POST /api/plans/{id}/photos/` | `apps.plans.views.PlanPhotoView` |
+| `DELETE /api/plans/{id}/photos/{photo_id}/` | `apps.plans.views.PlanPhotoDetailView` |
 | `POST/DELETE /api/plans/{id}/join/` | `apps.plans.views.PlanJoinView` |
 | `POST /api/plans/{id}/requests/{user_id}/` | `apps.plans.views.PlanRequestDecisionView` |
 | `POST /api/plans/{id}/outcome/` | `apps.plans.views.PlanOutcomeView` |
