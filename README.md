@@ -9,6 +9,7 @@
   ![PostGIS](https://img.shields.io/badge/PostgreSQL-PostGIS-4169e1?logo=postgresql&logoColor=white)
   ![Channels](https://img.shields.io/badge/Channels-WebSockets-ff6f61)
   ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed?logo=docker&logoColor=white)
+  ![License](https://img.shields.io/badge/License-All_rights_reserved-1f6b45)
 </div>
 
 ---
@@ -321,4 +322,6 @@ a badge, `public/no-crewder-pfp.svg` is shown.
 
 ## License
 
-This is a private project. All rights reserved.
+Copyright (c) 2026 Usman Ali Aslam and contributors. **All rights reserved.**
+
+Friender is proprietary software. It is public for viewing only. No one may use, copy, modify, distribute, host, or sell any part of it without written permission from the copyright holders. See [`LICENSE`](LICENSE).
